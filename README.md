@@ -39,5 +39,3 @@ See `release/relaypkg/RUN-YOUR-OWN-RELAY.txt`, `release/relay-guide.txt` and `re
 - Players who join a room hosted on a PC can see that host's IP address. Hosting through a relay server hides it.
 - The host trusts hits that players report, so play with people you trust.
 
-## License
-Not decided yet. Upstream has no license file.
