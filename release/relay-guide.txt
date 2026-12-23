@@ -1,0 +1,18 @@
+RUN YOUR OWN RDR-ONLINE RELAY ON A $5 VPS (optional)
+=====================================================
+You do NOT need this to play. Hosting from your own PC works with the JOIN CODE (see HOW-TO-PLAY.txt).
+A relay is only for: a public room list, players behind routers that cannot forward a port, or a permanent always-on room.
+
+What you need: a small Linux VPS (Ubuntu / Debian, 1 vCPU, 512 MB is plenty) with a public IP. Any $5 provider works.
+
+1. Copy the relay folder from this zip to the VPS (scp -r relay user@YOUR_SERVER:rdr-relay). It is plain Python 3.11+, no packages to install.
+2. On the VPS:   cd rdr-relay && python3 relay.py --config relay.json
+   Open the firewall:   sudo ufw allow 27050/udp
+   (To keep it running after you log out, see the systemd example in relay/DEPLOY.md.)
+3. In the game, every player: ONLINE > SETTINGS > Server address = YOUR_SERVER:27050
+   Host: HOST GAME > Connection = Relay server > OPEN ROOM. Friends find the room in the INTERNET tab of JOIN GAME (or with the 6-letter room code).
+
+Notes
+- UDP port 27050 is the only port the players need. The admin panel is optional and must stay private (relay/DEPLOY.md).
+- Nothing about your server address is built into the game: it lives in each player's rdr-online.ini (server address) only.
+- The relay only forwards game packets between the players of one room; it never sees your files.

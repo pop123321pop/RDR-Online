@@ -1,0 +1,11 @@
+[Unit]
+Description=RDR-Online UDP relay + lobby
+After=network.target
+[Service]
+User=pi
+ExecStart=/usr/bin/python3 /opt/rdr-relay/relay.py --config /opt/rdr-relay/relay.json
+Restart=always
+KillSignal=SIGTERM
+MemoryMax=128M
+[Install]
+WantedBy=multi-user.target

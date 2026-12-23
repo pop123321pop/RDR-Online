@@ -1,0 +1,52 @@
+# code	display name	source	notes   (RDR-Online character table; code = m<code>.cr in swat.dat; see docs/HUD-NAMES-RE.md section 3)
+# source strtbl:<key> = the game's own string table swat.strtbl (swat.dat), key = the code, font regulatorcondensed (the picker name font); \n in the game text became a space
+# notes: status OK = in kCharCodes today (net.cpp:190, plays online, charsweep); OK = in the native picker grid + m<code>.cr present, never tried online
+#        weapon/bot/special = the native picker tables in front.dat postermultiview.swui (CharWeaponTable, AIBrainTable, CharSpecialTable)
+srd	Red	strtbl:srd	OK; weapon=Widowmaker; bot=defaultbot; special=Lock Blast
+ctn	Christina	strtbl:ctn	OK; weapon=Sawn_Off,Revolver; bot=pixiebot; special=Wall Pierce
+jck	Jack Swift	strtbl:jck	OK; weapon=Showstopper,ShowStoppers; bot=defaultbot; special=Ricochet
+ggl	"Gigolo" Hancock	strtbl:ggl	OK; weapon=Six_Shooter; bot=defaultbot; special=Super Dodge
+bty	Bad Bessie	strtbl:bty	OK; weapon=Widowmaker; bot=defaultbot
+kng	Sheriff Bartlett	strtbl:kng	OK; weapon=Inquisitor; bot=defaultbot
+mrk	Mr. Kelley	strtbl:mrk	OK; weapon=Widowmaker,Knife; bot=defaultbot
+sev	Jason Cornet	strtbl:sev	OK; weapon=Inquisitor,Escopeta; bot=defaultbot
+dad	Nate Harlow	strtbl:dad	OK; weapon=Scorpion; bot=defaultbot
+hdh	"Hedgehog" Thornton	strtbl:hdh	OK; weapon=Six_Shooter; bot=pixiebot; special=Lock Blast
+mdg	Fidgit	strtbl:mdg	OK; weapon=Six_Shooter,Sawn_Off; bot=pixiebot
+kti	Katie O'Grady	strtbl:kti	OK; weapon=Revolver,The_Lion; bot=pixiebot
+bkt	Cooper	strtbl:bkt	OK; weapon=Widowmaker; bot=pixiebot
+elt	"Kid" Cougar	strtbl:elt	OK; weapon=Inquisitor; bot=pixiebot
+ntl	Natalie	strtbl:ntl	OK; weapon=Widowmaker; bot=pixiebot
+mrd	Red Jr.	strtbl:mrd	OK; weapon=Revolver,Sawn_Off; bot=pixiebot
+ani	Annie Stoakes	strtbl:ani	OK; weapon=Faith,Revolver; bot=sniperbot; special=Wall Pierce
+bra	Rico Pedrosa	strtbl:bra	OK; weapon=Pacificador,Halcon_Rifle; bot=sniperbot
+bwi	"The Blade" Slade	strtbl:bwi	OK; weapon=Inquisitor,Knife; bot=sniperbot
+dgo	General Diego	strtbl:dgo	OK; weapon=Pacificador,Dios_Martillo; bot=sniperbot
+msk	Standing Snake	strtbl:msk	OK; weapon=Pacificador,Sacred_Bow; bot=sniperbot
+bfs	Buffalo	strtbl:bfs	OK; weapon=Widowmaker,Bayonet_Rifle; bot=sniperbot
+mom	Falling Star	strtbl:mom	OK; weapon=Scorpion,Sacred_Bow; bot=sniperbot
+pgj	"Pig" Josh	strtbl:pgj	OK; weapon=Pacificador,Dynamite; bot=bigbot
+pry	Professor Perry	strtbl:pry	OK; weapon=Inquisitor,SnakeOil; bot=bigbot
+tcb	Holstein Hal	strtbl:tcb	OK; weapon=Six_Shooter,Escopeta; bot=sneakybot
+wsk	"Whiskey" Treadwell	strtbl:wsk	OK; weapon=Six_Shooter,Knife; bot=sneakybot; special=Lock Blast
+aka	"Smiley" Fawler	strtbl:aka	OK; weapon=Inquisitor,Knife; bot=sneakybot
+sto	"Sissy" Fess	strtbl:sto	OK; weapon=Six_Shooter; bot=sneakybot
+zzt	Gabriel Navarro	strtbl:zzt	OK; weapon=Pacificador; bot=bigbot
+ugl	"Ugly" Chris	strtbl:ugl	OK; weapon=Six_Shooter,Sawn_Off; bot=bigbot
+gwk	"Dig" Fowler	strtbl:gwk	OK; weapon=Six_Shooter,Escopeta; bot=bigbot
+mok	Manny Quinn	strtbl:mok	OK; weapon=Widowmaker; bot=bigbot
+bdg	Dan	strtbl:bdg	OK; weapon=Widowmaker; bot=bigbot
+tck	Sam	strtbl:tck	OK; weapon=Pacificador; bot=bigbot
+mst	Grizzly	strtbl:mst	OK; weapon=Pacificador,Knife; bot=bigbot
+ydr	Colonel Daren	strtbl:ydr	OK; weapon=Inquisitor; bot=bigbot
+mon	Udo Kang	strtbl:mon	OK; weapon=Six_Shooter,Sawn_Off; bot=sneakybot
+twg	"Twiggy" Phelps	strtbl:twg	OK; weapon=Six_Shooter,Sawn_Off; bot=sneakybot
+ttk	Shadow Wolf	strtbl:ttk	OK; weapon=Widowmaker,Sacred_Bow; bot=sneakybot
+wyn	Governor Griffon	strtbl:wyn	OK; weapon=Scorpion; bot=bigbot
+shp	"Curly" Shaw	strtbl:shp	OK; weapon=Revolver,Knife; bot=sneakybot
+blk	Mr. Black	strtbl:blk	OK; weapon=Revolver,gatlinggun_03; bot=bigbot; special=Coffin Gun
+chk	Chicken	strtbl:chk	OK; weapon=Six_Shooter,Dynamite; bot=sneakybot; special=Lock Blast
+cls	Sheriff O'Grady	strtbl:cls	OK; weapon=Revolver,Molotov; bot=sneakybot
+ncb	Smitty	strtbl:ncb	OK; weapon=Six_Shooter,Sawn_Off; bot=bigbot
+frk	"Big Oaf" Whitney	strtbl:frk	OK; weapon=Six_Shooter,Knife; bot=bigbot
+gay	"Bloody" Tom	strtbl:gay	OK; weapon=Inquisitor; bot=defaultbot

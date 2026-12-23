@@ -1,0 +1,70 @@
+Unzip these files into the same folder as your recomp, then double-click "Install Multiplayer.bat".
+
+RDR ONLINE  -  multiplayer for the Red Dead Revolver PC recomp  (2-8 players, Showdown)
+===========================================================================================
+  1. Unzip into your recomp folder (the one with RDR.exe), double-click "Install Multiplayer.bat". (Unzipped somewhere else? The installer asks for the folder.)
+  2. Start the game with the "RDR Online" icon on your desktop (or RDR.exe). The FIRST start rebuilds the game code once (1 to 5 minutes depending on your PC; click Start when it says the game is ready).
+  3. Press Enter past the intro movies and title screen, choose ONLINE, then HOST GAME or JOIN GAME.
+
+The installer first copies your original RDR.exe, RDR.dll, RDR_built.txt and compiler\RDR.lib into "Multiplayer Backup", then copies in the multiplayer
+RDR.exe, compiler\RDR.lib (needed: the rebuild fails to hook online play without it), RDR_built.txt (forces the one-time rebuild) and rdr-online.ini.
+It also makes "RDR Online.bat" on your Desktop. Nothing is downloaded and nothing is written outside the recomp folder and your Desktop.
+To remove everything: double-click "Uninstall Multiplayer.bat" (restores the backup; your rdr-online.ini stays).
+It only installs on recomp release V2 (compiler\RDR.lib of 94018 bytes) and says so plainly if yours differs. Run it again to update.
+You need your own working recomp install. This zip has NO game data and NO game code.
+Windows may ask once to allow RDR.exe through the firewall (Private networks): allow it.
+If Windows Security flags RDR.exe (it is unsigned, so it can be a false alarm), allow it or add the folder as an exception.
+
+HOSTING AND JOINING (there is no server: the host's own PC runs the room)
+  HOST GAME   pick the game mode, the rules, the map, Max players (2-8) and "Fill empty seats with bots", then OPEN ROOM.
+              The lobby shows a JOIN CODE and a COPY JOIN CODE button: send the code to your friends. Press START MATCH when they are in.
+              The game tries to open UDP port 27050 on your router by itself (UPnP / NAT-PMP). If the lobby says your router blocked it,
+              forward the UDP port the lobby shows (normally 27050) to your PC by hand. If the lobby still says the code works on your
+              home network only, type your public address in SETTINGS > Public address and copy the join code again.
+              Friends who join your room can see your IP address (that is how the join code works); only share it with people you trust.
+  JOIN GAME   ENTER ROOM CODE: paste (Ctrl+V) or type the host's code. On the same network the room also shows under the LAN tab.
+  SETTINGS    your name, chat, name tags, sounds.
+  QUIT GAME   closes the game (press it twice). It is on the ONLINE menu and in the pause menu, so a gamepad is all you need.
+  Text (name, room code, chat): type on your keyboard (Steam Deck: STEAM + X opens its keyboard), Ctrl+V pastes.
+  Enter or gamepad A = done, Esc or gamepad B = cancel. There is no on-screen keyboard in the menu itself.
+  Menu keys: gamepad D-pad/stick move, A select, B back. Keyboard: W/A/S/D or arrows move, Space or Enter select, E / Esc / Backspace back.
+
+IN A MATCH
+  Start, Esc, Back/Select, F9 or Backspace = pause menu (resume, scoreboard, chat, settings, leave match, quit game). Host: NEXT MAP + NEW MATCH.
+  The match never stops: your pause menu does not pause the others, and your cowboy stays in the world while it is open.
+  The HOST's settings are the rules for everybody (kills to win, time limit, lives, health, damage, teams, power ups, map rotation).
+  Your own rdr-online.ini rules only count when YOU host.
+  LEAVE MATCH takes you back to the ONLINE menu. If a player leaves or drops, the match goes on; if the HOST leaves, everybody is sent back to the menu.
+  Dropped out? Join the same room again: you are put back into the running match.
+  Joining while a match runs: with up to 3 players in the match the host reloads the same map and you are in (scores kept).
+  From the 4th player on you wait in the lobby and join at the next map; the lobby says so.
+  Chat: T, type, Enter.  Tab = scoreboard.  F1 = help.  F2 = name tags.
+
+CHARACTERS AND DEAD EYE
+  Lobby / pause menu: "Your character (next match)" picks who you play (48 Showdown characters).
+  Each character has its own Dead Eye special move, the one the game gives it (Red: Lock Blast, Mr. Black: Coffin Gun, ...).
+  There is no slow motion online: the world keeps full speed for everybody.
+
+GAME MODES (HOST GAME > Game mode). Picking a mode sets its rules; change any rule afterwards if you like.
+  Deathmatch (first to 10 kills), Team Deathmatch (RED against BLUE, seats alternate, 20 team kills, no friendly fire),
+  Last Man Standing (3 lives), Duel (2 players, first to 5), Bounty Hunter, Sundown (5 minutes), Poker Showdown.
+  A mode never changes your Max players or bots setting for good: Duel caps the room at 2 only while Duel is picked.
+  Your own modes: put a .ini file in the "modes" folder (see "Quick Draw.ini" there) with kills, time, teams, lives, ff, hp, dmg, bots, maxp. Rules only, no scripting.
+POWER UPS (HOST GAME > Power ups): off, on (kills drop cards, health, ammo) or poker pot. Drops belong to the HOST: every screen sees the same drops and only one player gets each one.
+MAP ROTATION (HOST GAME): pick a map, ADD THIS MAP TO THE ROTATION (repeat); after every match the host loads the next map in the list.
+UP TO 8 PLAYERS: Max players (default 8). Players 5-8 and the bots beyond the fourth seat are extra characters on every screen; the limit is the game's 8 actors.
+BOTS: "Fill empty seats with bots" ON puts a computer player in every empty seat up to Max players; a player who joins takes a bot's seat. Bots show as [BOT] and are run by the host's game.
+  Bot difficulty: Easy = bots have half your health, Normal = the same health as players, Hard = one and a half times.
+ADMIN POWERS (host, pause menu): pick a player (or EVERYBODY, bots included) and switch god mode, infinite ammo, Dead Eye full, max health,
+  NO CLIP (fly through walls: stick/WASD, D-pad up/down or Space/C), one-hit kills, super jump (D-pad up / Space), freeze;
+  bring them to you, go to them, heal, kill, give a weapon.
+CONTENT PACKS (custom maps / characters): a pack is a folder in "packs" next to RDR.exe (see docs\CONTENT-PACKS.md in the zip). HOST GAME lists the installed packs; the room tells joiners which ones it uses and a player who lacks one gets "MISSING PACK: name". Nothing is downloaded and your game files are never changed.
+
+IF IT BREAKS
+  - An amber "RDR ONLINE: waiting for the game's main menu" box that stays after the desk with the book is showing: close the game, delete RDR.dll and RDR_built.txt, make sure compiler\RDR.lib is the one from this zip, start RDR.exe again.
+  - Updating from an older RDR Online zip: also delete RDR.dll and RDR_built.txt first, so the code is rebuilt for the new RDR.exe.
+  - Everybody needs the same RDR Online version and the same game data; the game shows BUILD MISMATCH / DATA MISMATCH when they differ.
+  - A leave or quit that gets stuck closes the game by itself after a few seconds instead of freezing. Start it again.
+  - Logs: logs\rdr.log in this folder.
+KNOWN LIMITS (prototype): see KNOWN-ISSUES.txt. In short: tested with 8 game clients on one test PC, not yet with 8 PCs in 8 homes; every PC is capped at 60 fps while online.
+PRIVACY: game traffic and chat are NOT encrypted; only play with people you trust and do not type secrets into chat.

@@ -1,0 +1,16 @@
+# id	display name	source	notes   (RDR-Online Showdown map table; id = LevelTable level id, archive lvls_m2/<a>2.dat + lvls_m4/<a>4.dat; order = the native poster order = g_map_pick index 0..13)
+# source poster:LevelTable = front.dat postermultiview.swui <LOOKUP:LevelTable> (the native Showdown map picker text); strtbl:<key> = swat.strtbl alternate name
+lvl_hng	Twin Rocks	poster:LevelTable	pick=0; desc=ancient monoliths; image=levelselect_twin; archive=lvls_m2\hng2.dat
+lvl_fort	Desert Fortress	poster:LevelTable	pick=1; desc=giant fortress; image=levelselect_fort; archive=lvls_m2\fort2.dat
+lvl_shernit	Widows Patch	poster:LevelTable	pick=2; desc=terrified town; image=levelselect_shernite; archive=lvls_m2\shernit2.dat; strtbl lvl_shernite="Widow's Patch"
+lvl_bridge	The Bridge	poster:LevelTable	pick=3; desc=contested structure; image=levelselect_bridge; archive=lvls_m2\bridge2.dat
+lvl_ghost	Fairground	poster:LevelTable	pick=4; desc=ruined homestead; image=levelselect_ghost; archive=lvls_m2\ghost2.dat
+lvl_coach	Sunset Canyon	poster:LevelTable	pick=5; desc=desert badlands; image=levelselect_coach; archive=lvls_m2\coach2.dat
+lvl_perf	Broken Creek	poster:LevelTable	pick=6; desc=boyhood home; image=levelselect_perf; archive=lvls_m2\perf2.dat
+lvl_ranch	The Ranch	poster:LevelTable	pick=7; desc=fertile land; image=levelselect_ranch; archive=lvls_m2\ranch2.dat
+lvl_core	The Mine	poster:LevelTable	pick=8; desc=lost inheritance; image=levelselect_core2; archive=lvls_m2\core2.dat
+lvl_gun	Ghost Town	poster:LevelTable	pick=9; desc=abandoned settlement; image=levelselect_gun2; archive=lvls_m2\gun2.dat
+lvl_flash	Fallen Creek	poster:LevelTable	pick=10; desc=snow-topped mountain; image=levelselect_flash2; archive=lvls_m2\flash2.dat; strtbl lvl_flash="Fallen Peak"
+lvl_mans	Mansion Grounds	poster:LevelTable	pick=11; desc=tended gardens; image=levelselect_mans2; archive=lvls_m2\mans2.dat
+lvl_int	The Mansion	poster:LevelTable	pick=12; desc=opulent palace; image=levelselect_int2; archive=lvls_m2\int2.dat
+lvl_colseum	The Coliseum	poster:LevelTable	pick=13; desc=training ground; image=levelselect_coliseum; archive=lvls_m2\lvl_colseum2.dat

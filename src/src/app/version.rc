@@ -1,0 +1,29 @@
+#include "app/version.h"
+
+1 VERSIONINFO
+FILEVERSION RDR_VERSION, 0, 0, 0
+PRODUCTVERSION RDR_VERSION, 0, 0, 0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "RDR Online community mod"
+            VALUE "FileDescription", "RDR Online - multiplayer mod for the Red Dead Revolver recomp"
+            VALUE "FileVersion", "1.0.0.0"
+            VALUE "InternalName", "RDR"
+            VALUE "LegalCopyright", "Community mod, no game assets included"
+            VALUE "OriginalFilename", "RDR.exe"
+            VALUE "ProductName", "RDR Online"
+            VALUE "ProductVersion", "1.0.0.0"
+            VALUE "Comments", "Open-source networking layer for a personal static recompilation. Network use: UDP game traffic to the room host or relay you choose."
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END
+

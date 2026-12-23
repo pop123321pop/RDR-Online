@@ -1,0 +1,56 @@
+# id	name	class	ammo	confidence   (RDR-Online weapon type ids = index in swat.guns GunRack; see docs/WEAPON-IDS.md)
+0	Rifle Testudine	rifle	rifle	STATIC
+1	Lightning Rifle	rifle	rifle	STATIC
+2	Black Pistol	pistol	pistol	STATIC
+3	Old Pistol	pistol	pistol	STATIC
+4	Old Pistol (upgraded)	pistol	pistol	STATIC
+5	Revolver	pistol	pistol	STATIC
+6	Revolver (upgraded)	pistol	pistol	STATIC
+7	Twin Revolvers	pistol-dual	pistol	STATIC
+8	Twin Revolvers (upgraded)	pistol-dual	pistol	STATIC
+9	Widowmaker	pistol	pistol	STATIC
+10	Widowmaker (upgraded)	pistol	pistol	STATIC
+11	Scorpion	pistol	pistol	STATIC
+12	Breech Loader	shotgun	shotgun	STATIC
+13	Breech Loader (upgraded)	shotgun	shotgun	STATIC
+14	The Lion (shotgun)	shotgun	shotgun	STATIC
+15	The Lion (upgraded)	shotgun	shotgun	STATIC
+16	Twelve Gauge	shotgun	shotgun	STATIC
+17	Twelve Gauge (upgraded)	shotgun	shotgun	STATIC
+18	Owl Rifle	rifle	rifle	STATIC
+19	Owl Rifle (upgraded)	rifle	rifle	STATIC
+20	Repeating Rifle	rifle	rifle	STATIC
+21	Repeating Rifle (upgraded)	rifle	rifle	STATIC
+22	High Calibre Rifle	rifle	rifle	STATIC
+23	High Calibre (upgraded)	rifle	rifle	STATIC
+24	Six Shooter	pistol	pistol	STATIC
+25	Six-Shooter (upgraded)	pistol	pistol	STATIC
+26	Pacificador	pistol	pistol	STATIC
+27	Pacificador (upgraded)	pistol	pistol	STATIC
+28	Inquisitor	pistol	pistol	STATIC
+29	Halcon Rifle	rifle	rifle	STATIC
+30	Halcon Rifle (upgraded)	rifle	rifle	STATIC
+31	Bayonet Rifle	rifle	rifle	STATIC
+32	Bayonet Rifle (upgraded)	rifle	rifle	STATIC
+33	Oppressor	rifle	rifle	STATIC
+34	Sawn Off Shotgun	shotgun	shotgun	STATIC
+35	Sawn-Off (upgraded)	shotgun	shotgun	STATIC
+36	Escopeta	shotgun	shotgun	STATIC
+37	Escopeta (upgraded)	shotgun	shotgun	STATIC
+38	Zwei Fasser	shotgun	shotgun	STATIC
+39	Knife	knife	knives	STATIC
+40	Bottle	thrown-bottle	bottles	STATIC
+41	Hunting Knife	knife	knives	STATIC
+42	Dynamite	thrown-explosive	dynamite	STATIC
+43	Fire Bottle (Molotov)	thrown-bottle	bottles	STATIC
+44	Snake Oil	thrown-bottle	bottles	STATIC
+45	Showstoppers	pistol-dual	pistol	STATIC
+46	Showstopper	pistol	pistol	STATIC
+47	Faith	rifle	rifle	STATIC
+48	Martillo Del Dios	rifle	rifle	STATIC
+49	Sacred Bow	bow	arrows	STATIC
+50	Temperance	rifle	rifle	STATIC
+51	Gatling Gun (coffin, boss)	special-gatling	gatling	STATIC
+52	Gatling Gun (mounted, heavy)	special-gatling	gatling	STATIC
+53	Gatling Gun (mounted)	special-gatling	gatling	STATIC
+54	Hellfire (boss dynamite)	thrown-explosive	dynamite	STATIC

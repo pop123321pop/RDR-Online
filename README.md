@@ -1,0 +1,43 @@
+# RDR-Online
+
+An online multiplayer framework (Showdown modes, up to 8 players, bots, room relays, content packs) built on top of the
+Red Dead Revolver XBE recomp.
+
+## Credit
+This is a fork of **[RDR-XBERecomp](https://github.com/TGP482/RDR-XBERecomp)** by **TGP482**, made with TGP482's
+[Xbox XBE Recomp](https://github.com/TGP482/XboxXBE-Recomp) tool. All of the recomp, renderer, input and port work is
+theirs; this repository adds the online layer (`src/src/net`, the online menus and the relays). The upstream README is kept
+as `src/README.md`.
+
+No game assets, disc data, generated game code or binaries are included. You need your own legally acquired copy of the
+game. The first start compiles the game's code for your PC.
+
+## Layout
+| Path | What |
+|---|---|
+| `src/` | the game: CMake project (`build.bat`, `CMakePresets.json`), code in `src/src`, unit tests in `src/tests` |
+| `src/src/net/` | the online layer: packets, rooms, bots, host-on-this-PC relay, online menu |
+| `data/` | drop-in display-name tables read at runtime (characters, maps, weapons) |
+| `docs/` | how to play, how to join, protocol, extending, content packs |
+| `tools/relay/` | the small room relay (`room_relay.py`) and its tests (`test_room_relay.py`) |
+| `release/relaypkg/` | the full relay server (`relay.py`), its protocol, deploy notes and a systemd unit |
+| `tools/check_protocol_table.py` | checks `docs/PROTOCOL.md` against the packet structs in the code (needs g++) |
+
+## Build
+Windows: follow the build section of `src/README.md` (Visual Studio 2022 + Clang, then `src/build.bat`). The upstream `sdk`
+folder is not included here; take it from the upstream repository (it was pinned at commit 6309c2fb).
+
+## Tests
+- `python3 tools/relay/test_room_relay.py` - room relay
+- `python3 tools/check_protocol_table.py` - protocol table vs code
+- `src/tests/*.cpp` - join code, relay guard and match rule unit tests
+
+## Run a relay
+See `release/relaypkg/RUN-YOUR-OWN-RELAY.txt`, `release/relay-guide.txt` and `release/relaypkg/relay/DEPLOY.md`.
+
+## Notes
+- Players who join a room hosted on a PC can see that host's IP address. Hosting through a relay server hides it.
+- The host trusts hits that players report, so play with people you trust.
+
+## License
+Not decided yet. Upstream has no license file.
