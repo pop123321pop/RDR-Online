@@ -1947,8 +1947,8 @@ int g_adm_target = 255;   // menu: who the admin rows act on (255 = all)
 
 // ---- out-of-date check. One GET of the site's latest-release file per game start, on its own thread, nothing about the
 // player in the request, silent on any failure, never downloads anything. Off with update_check=0 or while no address is set. ----
-constexpr int kBuild = 56;                                  // release build number (the zip's vNN); make_zip_pi.sh checks the marker below against it
-const char kBuildMarker[] = "RDR-ONLINE-BUILD-56";
+constexpr int kBuild = 58;                                  // release build number (the zip's vNN); make_zip_pi.sh checks the marker below against it
+const char kBuildMarker[] = "RDR-ONLINE-BUILD-58";
 const char kUpdateUrlDefault[] = "";                        // set when the site has its address; until then only an ini update_url= turns the check on
 std::string g_upd_url = kUpdateUrlDefault;
 bool g_upd_on = true;

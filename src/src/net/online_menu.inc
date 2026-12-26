@@ -176,7 +176,7 @@ void IniSave() {
 }
 
 // ---- SERVER BROWSER (Source-style): relay DIRECTORY + peer relays, favorites, history, LAN; ROOMINFO panel (relay 1.8, PROTOCOL.md section 4) ----
-struct RoomInfo { std::string name, code, mode, map, region, relay_name, version, host, owner; uint64_t id = 0; int players = 0, max = 4, bots = 0, ping = -1; bool locked = false, lan = false; };
+struct RoomInfo { std::string name, code, mode, map, region, relay_name, version, host, owner; uint64_t id = 0; int players = 0, max = 4, bots = 0, ping = -1; bool locked = false, lan = false, builtin = false; };
 std::vector<RoomInfo> g_rooms;          // everything the last refresh found; the tabs filter it
 std::mutex g_rooms_lock;
 std::atomic<bool> g_rooms_busy{false};
@@ -197,6 +197,12 @@ const char* kBrTabs[4] = {"INTERNET", "FAVORITES", "HISTORY", "LAN"};
 const char* kBrSorts[5] = {"Name", "Map", "Mode", "Players", "Ping"};
 
 bool RelayAddrOk() { return !g_relay_addr.empty() && g_relay_addr.rfind("RELAY_HOST", 0) != 0; }
+// The built-in room list: the project's own room (the Saloon, on a rented relay) is in every Internet tab on a fresh install. This address serves the
+// room LIST and joining a room from it only: a player who hosts never opens a room there (hosting reads g_relay_addr / RelayAddrOk only), and the
+// ini is not changed. A relay_addr set in SETTINGS replaces it.
+const char kListAddr[] = "64.177.113.28:27050";
+std::string ListAddr() { return RelayAddrOk() ? g_relay_addr : std::string(kListAddr); }
+bool ListIsBuiltin() { return !RelayAddrOk(); }
 bool ResolveAddr(const std::string& addr, sockaddr_in& out, int defport) {
     size_t colon = addr.rfind(':');
     std::string host = addr.substr(0, colon);
@@ -427,11 +433,16 @@ void BrowseThread(int tab) {
     if (tab != 3) {
         std::vector<std::string> src, extra;
         { std::lock_guard lk(g_servers_lock); extra = g_extra_relays; }
-        if (RelayAddrOk()) src.push_back(g_relay_addr);
+        src.push_back(ListAddr());
         for (auto& e : extra) if (std::find(src.begin(), src.end(), e) == src.end()) src.push_back(e);
         if (src.empty()) { g_rooms_status = "No server address yet: open SETTINGS, or use ADD SERVER / a room code"; return; }
         bool first = true;
-        for (auto& a : src) { FetchRelay(a, "relay", false, rooms, pings, first ? &mver : nullptr); first = false; }
+        for (auto& a : src) {
+            size_t n0 = rooms.size();
+            FetchRelay(a, "relay", false, rooms, pings, first ? &mver : nullptr);
+            if (first && ListIsBuiltin()) for (size_t i = n0; i < rooms.size(); i++) rooms[i].builtin = true;   // shown even when empty
+            first = false;
+        }
     }
     if (tab == 3 || tab == 1 || tab == 2) {
         for (auto& [addr, name] : LanScan()) {
@@ -449,7 +460,7 @@ void BrowseThread(int tab) {
         if (!mver.empty()) g_br_master_ver = mver;
     }
     g_br_last_ms = Ms();
-    if (g_br_relays == 0) g_rooms_status = tab == 3 ? "No relay found on this network" : "The server did not answer (offline or wrong address)";
+    if (g_br_relays == 0) g_rooms_status = tab == 3 ? "No relay found on this network" : ListIsBuiltin() && tab == 0 ? "The Saloon server is offline right now. Try again later, or join a friend with a join code" : "The server did not answer (offline or wrong address)";
     else g_rooms_status = std::to_string(uniq.size()) + " room(s) on " + std::to_string(g_br_relays.load()) + " server(s)";
 }
 void RefreshBrowse() {
@@ -460,7 +471,6 @@ void RefreshBrowse() {
 }
 void RefreshRooms() {   // quick join + legacy callers: the internet list
     if (g_rooms_busy) return;
-    if (!RelayAddrOk()) { g_rooms_status = "No internet room list: ask the host for the join code (ENTER ROOM CODE)"; return; }
     g_br_last_ms = Ms();
     g_rooms_busy = true;
     std::thread(BrowseThread, 0).detach();
@@ -576,8 +586,7 @@ bool StartHosting() {
 }
 bool StartJoinRelay(uint64_t id, const std::string& code, const std::string& name, const std::string& password, const std::string& relay_override = "") {
     if (g_name.empty()) g_name = "Cowboy";
-    std::string relay_to = relay_override.empty() ? g_relay_addr : relay_override;
-    if (relay_override.empty() && !RelayAddrOk()) { Notice("Ask the host for the join code (ENTER ROOM CODE)"); return false; }
+    std::string relay_to = relay_override.empty() ? ListAddr() : relay_override;   // a 6-letter room code: a room on the list server
     g_host = false;
     g_relay = true;
     g_lobby = true;
@@ -1328,7 +1337,7 @@ bool BrShow(const RoomInfo& r) {
     if (g_br_tab == 1 && !IsFav(r)) return false;
     if (g_br_tab == 2) { bool in = false; for (auto& h : g_hist) if (h == RoomKey(r)) in = true; if (!in) return false; }
     if (g_br_hide_full && r.players >= r.max) return false;
-    if (g_br_hide_empty && r.players + r.bots <= 0) return false;
+    if (g_br_hide_empty && r.players + r.bots <= 0 && !r.builtin) return false;
     if (g_br_hide_locked && r.locked) return false;
     if (!g_br_mode.empty() && r.mode != g_br_mode) return false;
     if (!g_br_map.empty() && r.map != g_br_map) return false;
@@ -1404,7 +1413,7 @@ void BuildItems() {
         v.push_back(Btn("JOIN GAME", [] { GoBrowse(); }));
         // QUICK JOIN takes the first open room of the internet room list. A release has no such list (rooms live on the host's PC, friends use the join
         // code or the LAN tab), so the row would only ever say "no room list": it is shown only when a list server is set
-        if (RelayAddrOk()) v.push_back(Btn("QUICK JOIN", [] { g_quick_pending = true; RefreshRooms(); g_status = "Looking for an open room..."; }));
+        v.push_back(Btn("QUICK JOIN", [] { g_quick_pending = true; RefreshRooms(); g_status = "Looking for an open room..."; }));
         v.push_back(Btn("OFFLINE / SINGLE PLAYER", [] { CloseMenu(); g_status = "Offline"; }));
         if (g_story_dev) v.push_back(Btn("STORY LEVELS (dev)", [] { g_scr = Scr::Story; g_sel = 0; g_scroll = 0; }));
         v.push_back(Btn("SETTINGS", [] { GoSettings(); }));
@@ -1577,7 +1586,7 @@ void BuildItems() {
         v.push_back(Hdr("Player"));
         v.push_back(TextRow("Player name", g_name, 15, false));
         v.push_back(Hdr("Network"));
-        v.push_back(TextRow("Custom room-list server (optional, normally blank)", g_relay_addr, 60, false));
+        v.push_back(TextRow("Custom room-list server (blank = the built-in list)", g_relay_addr, 60, false));
         v.push_back(Hdr("Public address: only if you opened the router port by hand"));
         {   // O3: for a host whose router refuses the automatic port: the address goes into the join code
             Item pa = TextRow("Public address", g_public_addr, 15, false);
@@ -1986,7 +1995,11 @@ void DrawPanel(const In& in, ImVec2 disp) {
         std::string c = "JOIN CODE   " + g_jc_cache;
         Shadow(dl, ImVec2(x0, y), IM_COL32(150, 220, 255, 255), c.c_str(), 1.5f);
         y += lh * 1.9f;
-        Shadow(dl, ImVec2(x0, y), IM_COL32(200, 200, 200, 255), (NatStatus() + (g_jc_warned ? "" : "   (friends who join can see your IP)")).c_str(), 1.0f);
+        Shadow(dl, ImVec2(x0, y), IM_COL32(200, 200, 200, 255), NatStatus().c_str(), 1.0f);
+        y += lh * 1.7f;
+        Shadow(dl, ImVec2(x0, y), IM_COL32(255, 200, 100, 255), "Anyone you give this code to can find your internet address.", 1.0f);
+        y += lh * 1.4f;
+        Shadow(dl, ImVec2(x0, y), IM_COL32(255, 200, 100, 255), "Share it only with people you trust.", 1.0f);
         y += lh * 1.7f;
         if (!JoinCodeHasPublic() && NatStatus().find("etting up") == std::string::npos) {   // O3: the router question is answered and the code holds no address a friend elsewhere could reach
             Shadow(dl, ImVec2(x0, y), IM_COL32(255, 200, 100, 255), "This code works on your home network only", 1.0f);
