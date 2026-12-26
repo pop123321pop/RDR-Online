@@ -21,7 +21,7 @@ HOSTING AND JOINING (there is no server: the host's own PC runs the room)
               The game tries to open UDP port 27050 on your router by itself (UPnP / NAT-PMP). If the lobby says your router blocked it,
               forward the UDP port the lobby shows (normally 27050) to your PC by hand. If the lobby still says the code works on your
               home network only, type your public address in SETTINGS > Public address and copy the join code again.
-              Friends who join your room can see your IP address (that is how the join code works); only share it with people you trust.
+              The join code lets the people you give it to find your internet address. Share it only with people you trust.
   JOIN GAME   ENTER ROOM CODE: paste (Ctrl+V) or type the host's code. On the same network the room also shows under the LAN tab.
   SETTINGS    your name, chat, name tags, sounds.
   QUIT GAME   closes the game (press it twice). It is on the ONLINE menu and in the pause menu, so a gamepad is all you need.
