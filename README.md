@@ -13,11 +13,12 @@ No game assets, disc data, generated game code or binaries are included. You nee
 game. The first start compiles the game's code for your PC.
 
 ## Play
-Windows, with your own working recomp install (release V2). Download `RDR-Online-Setup-v61.exe` from the Releases page, close the
+Windows, with your own working recomp install (release V2). Download `RDR-Online-Setup-v62.exe` from the Releases page, close the
 game, run it and pick your recomp folder (the one with `RDR.exe`). To update, run it over the same folder. The first start rebuilds
 the game code once (1 to 5 minutes). Then: JOIN GAME > Internet tab. The program is not signed, so Windows may ask before it runs.
+SETTINGS > HUD OPTIONS (also in the pause menu) hides, resizes or dims the name tags and the rest of the online HUD.
 
-Known gaps in v61: crouch and roll are not shown to other players, and copies of other players sometimes cheer or throw a bottle
+Known gaps in v62: crouch and roll are not shown to other players, and copies of other players sometimes cheer or throw a bottle
 the player did not.
 
 ## Layout

@@ -524,6 +524,20 @@ bool g_hudfix = true;      // online.txt hudfix=0: leave the HUD laid out for th
 bool g_hptest = false;     // online.txt hptest=1: the local player loses 20 hp every 6 s (proves health sync)
 bool g_debug = false;      // online.txt debug=1: the long technical status line (always on for the test options)
 bool g_tags = true;        // online.txt tags=0 / F2: name tags over heads
+// HUD options (SETTINGS > HUD OPTIONS, rdr-online.ini hud_* / tag_*): what the online layer draws over the game. The defaults draw it as build 61 did.
+// MATCH OVER, the version / data mismatch warnings, the "waiting for" banner, the F1 help and the menus are never hidden, dimmed or resized.
+struct HudCfg {
+    bool status = true, roster = true, timer = true, teamscore = true, toasts = true, lobby = true, chat = true, feed = true, scoreboard = true;
+    int scale = 100, alpha = 100;                  // text size / opacity of the pieces above, percent
+    int tag_size = 100, tag_alpha = 100, tag_dist = 0;   // name tags: text size %, opacity %, farthest player tagged in metres (0 = any)
+    bool tag_hp = true, tag_aim = false;           // health number on the tag; tags only near the screen centre (the crosshair)
+};
+HudCfg g_hud;
+float HudS() { return float(g_hud.scale) / 100.f; }
+ImU32 HudA(ImU32 c, int pct) { unsigned a = (c >> IM_COL32_A_SHIFT) & 0xFF; a = a * unsigned(std::max(0, std::min(100, pct))) / 100u; return (c & ~IM_COL32_A_MASK) | (ImU32(a) << IM_COL32_A_SHIFT); }
+ImU32 HudA(ImU32 c) { return HudA(c, g_hud.alpha); }
+ImVec2 HSize(const char* t, float s) { ImVec2 z = ImGui::CalcTextSize(t); return ImVec2(z.x * s, z.y * s); }
+void HText(ImDrawList* dl, ImVec2 p, ImU32 c, const char* t, float s, int pct) { dl->AddText(ImGui::GetFont(), ImGui::GetFontSize() * s, p, HudA(c, pct), t); }
 bool g_help = false;
 bool g_sfx = true;         // online.txt sfx=0: no beeps on kills / deaths / chat
 std::string g_quick[4] = {"Good game!", "Nice shot!", "Rematch?", "Good luck!"};  // F5-F8 quick chat; online.txt quick1..quick4
@@ -1084,7 +1098,8 @@ void ChatDraw() {
     ChatPoll();
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImVec2 disp = ImGui::GetIO().DisplaySize;
-    float lh = ImGui::GetTextLineHeight() + 3;
+    const float S = HudS();
+    float lh = ImGui::GetTextLineHeight() * S + 3;
     uint32_t now = Ms();
     // v54 (the kill feed overlapped the score line at the top; it moves to where chat appears
     // show too"): ONE stack bottom left, chat lines and kill lines in the order they came, newest at the bottom, 7 rows at most. A kill line keeps its red
@@ -1093,12 +1108,12 @@ void ChatDraw() {
     std::vector<Row> lines;
     {
         std::lock_guard lock(g_chat_lock);
-        for (auto& l : g_chat) if (g_typing || now - l.ms < 9000) lines.push_back({l.sys ? l.text : "<" + l.name + "> " + l.text, l.ms, l.sys ? 1 : 0});
+        if (g_hud.chat) for (auto& l : g_chat) if (g_typing || now - l.ms < 9000) lines.push_back({l.sys ? l.text : "<" + l.name + "> " + l.text, l.ms, l.sys ? 1 : 0});
     }
     int n_kill = 0;
     {
         std::lock_guard lock(g_feed_lock);
-        for (auto& l : g_feed) if (now - l.ms <= 8000) { lines.push_back({l.text, l.ms, 2}); n_kill++; }
+        if (g_hud.feed) for (auto& l : g_feed) if (now - l.ms <= 8000) { lines.push_back({l.text, l.ms, 2}); n_kill++; }
     }
     if (n_kill) std::stable_sort(lines.begin(), lines.end(), [now](const Row& a, const Row& b) { return now - a.ms > now - b.ms; });   // oldest first (age, wrap-safe)
     if (lines.size() > 7) lines.erase(lines.begin(), lines.end() - 7);
@@ -1116,18 +1131,18 @@ void ChatDraw() {
     for (auto& l : lines) {
         float age = float(now - l.ms) / 1000.f;
         float a = l.kind == 2 ? 1.f : (g_typing || age < 6.f ? 1.f : std::max(0.f, 1.f - (age - 6.f) / 3.f));
-        ImVec2 sz = ImGui::CalcTextSize(l.txt.c_str());
-        dl->AddRectFilled(ImVec2(16, y - 1), ImVec2(24 + sz.x, y + lh - 2), l.kind == 2 ? IM_COL32(120, 0, 0, 190) : IM_COL32(0, 0, 0, int(140 * a)), 3);
-        dl->AddText(ImVec2(20, y), l.kind == 1 ? IM_COL32(255, 220, 120, int(255 * a)) : IM_COL32(255, 255, 255, int(255 * a)), l.txt.c_str());
+        ImVec2 sz = HSize(l.txt.c_str(), S);
+        dl->AddRectFilled(ImVec2(16, y - 1), ImVec2(24 + sz.x, y + lh - 2), HudA(l.kind == 2 ? IM_COL32(120, 0, 0, 190) : IM_COL32(0, 0, 0, int(140 * a))), 3);
+        HText(dl, ImVec2(20, y), l.kind == 1 ? IM_COL32(255, 220, 120, int(255 * a)) : IM_COL32(255, 255, 255, int(255 * a)), l.txt.c_str(), S, g_hud.alpha);
         y += lh;
     }
     if (g_typing) {
         std::string t = "Say: " + g_typebuf + ((now / 400) % 2 ? "_" : " ");
-        ImVec2 sz = ImGui::CalcTextSize(t.c_str());
+        ImVec2 sz = HSize(t.c_str(), S);   // the box being typed in follows the text size, never the opacity
         float w = std::max(sz.x, 300.f);
         dl->AddRectFilled(ImVec2(16, y + 2), ImVec2(28 + w, y + lh + 4), IM_COL32(20, 20, 20, 220), 3);
         dl->AddRect(ImVec2(16, y + 2), ImVec2(28 + w, y + lh + 4), IM_COL32(255, 220, 120, 255), 3);
-        dl->AddText(ImVec2(22, y + 3), IM_COL32(255, 255, 255, 255), t.c_str());
+        HText(dl, ImVec2(22, y + 3), IM_COL32(255, 255, 255, 255), t.c_str(), S, 100);
     } else if (!lines.empty() || true) {
         // hint
     }
@@ -1992,8 +2007,8 @@ int g_adm_target = 255;   // menu: who the admin rows act on (255 = all)
 
 // ---- out-of-date check. One GET of the site's latest-release file per game start, on its own thread, nothing about the
 // player in the request, silent on any failure, never downloads anything. Off with update_check=0 or while no address is set. ----
-constexpr int kBuild = 61;                                  // release build number (the zip's vNN); make_zip_pi.sh checks the marker below against it
-const char kBuildMarker[] = "RDR-ONLINE-BUILD-61";
+constexpr int kBuild = 62;                                  // release build number (the zip's vNN); make_zip_pi.sh checks the marker below against it
+const char kBuildMarker[] = "RDR-ONLINE-BUILD-62";
 const char kUpdateUrlDefault[] = "";                        // set when the site has its address; until then only an ini update_url= turns the check on
 std::string g_upd_url = kUpdateUrlDefault;
 bool g_upd_on = true;
@@ -2188,6 +2203,7 @@ void DoInit() {
         else if (k == "sfx") g_sfx = v != "0";
         else if (k.size() == 6 && k.compare(0, 5, "quick") == 0 && k[5] >= '1' && k[5] <= '4') g_quick[k[5] - '1'] = ChatClean(v.c_str(), kChatText - 1);
         else if (k == "tags") g_tags = v != "0";
+        else if (HudIniKey(k, v)) {}
         else if (k == "health_display") {}   // retired key (the room's Health rule is the one health setting): old inis may still hold it
         else if (k == "menugate") g_menu_gate = v != "0";
         else if (k == "coopview") g_coop_one = v == "1";
@@ -2703,7 +2719,8 @@ void DrawOverlay() {
     if (!g_enabled) return;
     if (g_scr != Scr::Closed && g_scr != Scr::Pause) return;  // the menu has the screen
     ChatDraw();
-    {   // toasts (+XP, level up): top centre
+    const float S = HudS();
+    if (g_hud.toasts) {   // toasts (+XP, level up): top centre
         std::lock_guard tl(g_toast_lock);
         ImDrawList* td = ImGui::GetForegroundDrawList();
         ImVec2 dsp = ImGui::GetIO().DisplaySize;
@@ -2712,12 +2729,12 @@ void DrawOverlay() {
         float ty = dsp.y * 0.14f;
         for (auto& t : g_toasts) {
             float age = float(nowt - t.ms) / 1000.f, a = age < 4.5f ? 1.f : std::max(0.f, 1.f - (age - 4.5f) / 1.5f);
-            float sc = t.big ? 1.8f : 1.2f;
+            float sc = (t.big ? 1.8f : 1.2f) * S;
             ImFont* fo = ImGui::GetFont();
             ImVec2 sz = ImGui::CalcTextSize(t.text.c_str()); sz.x *= sc; sz.y *= sc;
             ImVec2 p((dsp.x - sz.x) / 2, ty);
-            td->AddRectFilled(ImVec2(p.x - 10, p.y - 4), ImVec2(p.x + sz.x + 10, p.y + sz.y + 4), IM_COL32(0, 0, 0, int(170 * a)), 6);
-            td->AddText(fo, ImGui::GetFontSize() * sc, p, t.big ? IM_COL32(255, 215, 90, int(255 * a)) : IM_COL32(150, 255, 150, int(255 * a)), t.text.c_str());
+            td->AddRectFilled(ImVec2(p.x - 10, p.y - 4), ImVec2(p.x + sz.x + 10, p.y + sz.y + 4), HudA(IM_COL32(0, 0, 0, int(170 * a))), 6);
+            td->AddText(fo, ImGui::GetFontSize() * sc, p, HudA(t.big ? IM_COL32(255, 215, 90, int(255 * a)) : IM_COL32(150, 255, 150, int(255 * a))), t.text.c_str());
             ty += sz.y + 12;
         }
     }
@@ -2745,15 +2762,18 @@ void DrawOverlay() {
     }
     ImDrawList* dl = ImGui::GetForegroundDrawList();
     ImVec2 at(12, 12);
-    ImVec2 size = ImGui::CalcTextSize(text);
-    dl->AddRectFilled(ImVec2(at.x - 6, at.y - 4), ImVec2(at.x + size.x + 6, at.y + size.y + 4),
-                      IM_COL32(0, 0, 0, 170), 4);
-    dl->AddText(at, live ? IM_COL32(120, 255, 120, 255) : IM_COL32(255, 200, 80, 255), text);
+    // the rows under the status line move down with its text size (at 100% they sit where they always did)
+    const float top_dy = g_hud.status ? ImGui::GetTextLineHeight() * (S - 1.f) : 0.f;
+    if (g_hud.status || g_debug) {
+        ImVec2 size = HSize(text, S);
+        dl->AddRectFilled(ImVec2(at.x - 6, at.y - 4), ImVec2(at.x + size.x + 6, at.y + size.y + 4), HudA(IM_COL32(0, 0, 0, 170)), 4);
+        HText(dl, at, live ? IM_COL32(120, 255, 120, 255) : IM_COL32(255, 200, 80, 255), text, S, g_hud.alpha);
+    }
     // player list (top right): name, health, link state
     ImVec2 disp = ImGui::GetIO().DisplaySize;
-    float lh = ImGui::GetTextLineHeight() + 2, y = 44;
+    float lh = ImGui::GetTextLineHeight() + 2, y = 44 + top_dy;
     std::string rows_now; int rows_n = 0;   // what the roster shows, for the log (the rows are seats 0..7 only: a dedicated server, id kHouse, has none)
-    for (int i = 0; i < kMaxSlots; i++) {
+    for (int i = 0; i < kMaxSlots && g_hud.roster; i++) {
         if (i != g_local && !g_seen[i] && !BotSlot(i)) continue;
         char row[96];
         const char* nm = g_names[i][0] ? g_names[i] : "";
@@ -2766,11 +2786,11 @@ void DrawOverlay() {
         std::string nmv = BotSlot(i) ? NameOf(i) : (i == g_local ? (g_name.empty() ? "" : ChatClean(g_name.c_str(), kChatName - 1)) : std::string(nm)) + LvSuffix(i);
         if (hp >= 0) std::snprintf(row, sizeof(row), "P%d %-15s %3.0f/%.0f %s", i + 1, nmv.c_str(), double(hp), double(hm), gone ? "(left)" : up ? "" : "(lost)");
         else std::snprintf(row, sizeof(row), "P%d %-15s %s", i + 1, nmv.c_str(), gone ? "(left)" : up ? "" : "(lost)");
-        ImVec2 sz = ImGui::CalcTextSize(row);
+        ImVec2 sz = HSize(row, S);
         float x = disp.x - sz.x - 18;
-        dl->AddRectFilled(ImVec2(x - 5, y - 1), ImVec2(x + sz.x + 5, y + sz.y + 1), IM_COL32(0, 0, 0, 150), 3);
-        dl->AddText(ImVec2(x, y), up ? (TeamsOn() ? TeamCol(TeamOf(i)) : SlotCol(i)) : IM_COL32(150, 150, 150, 255), row);
-        y += lh + 2;
+        dl->AddRectFilled(ImVec2(x - 5, y - 1), ImVec2(x + sz.x + 5, y + sz.y + 1), HudA(IM_COL32(0, 0, 0, 150)), 3);
+        HText(dl, ImVec2(x, y), up ? (TeamsOn() ? TeamCol(TeamOf(i)) : SlotCol(i)) : IM_COL32(150, 150, 150, 255), row, S, g_hud.alpha);
+        y += (lh - 2) * S + 4;
         rows_now += (rows_n++ ? " | P" : "P") + std::to_string(i + 1) + " " + nmv;
     }
     { static std::string rows_said; static uint32_t rows_ms = 0;
@@ -2793,6 +2813,7 @@ void DrawOverlay() {
                     st.hp = (hc >= 0x80000000u && hc < 0x87FFFF00u) ? kernel::G<float>(hc + 0x10) : -1.f;
                 } else { std::lock_guard lock(g_lock); st = g_remote_states[i]; }
                 float d[3] = {st.m[9] - c[10], st.m[10] + g_tag_dy - c[11], st.m[11] - c[12]};
+                if (g_hud.tag_dist > 0 && d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > float(g_hud.tag_dist) * float(g_hud.tag_dist)) continue;
                 float x = d[0] * c[1] + d[1] * c[2] + d[2] * c[3];
                 float y = d[0] * c[4] + d[1] * c[5] + d[2] * c[6];
                 float z = -(d[0] * c[7] + d[1] * c[8] + d[2] * c[9]);
@@ -2800,25 +2821,28 @@ void DrawOverlay() {
                 float sx = 0.5f + 0.5f * (x / (z * t)) / (disp.x / disp.y) * g_tag_hfix;  // the camera's fov is the vertical angle
                 float sy = 0.5f - 0.5f * (y / (z * t)) * g_tag_vfix;
                 if (sx < -0.1f || sx > 1.1f || sy < -0.1f || sy > 1.1f) continue;
+                if (g_hud.tag_aim && (std::fabs(sx - 0.5f) > 0.09f || std::fabs(sy - 0.5f) > 0.16f)) continue;   // the tag point (over the head) near the crosshair
                 char tag[48];
                 const char* tp = !TeamsOn() ? "" : TeamOf(i) == TeamOf(g_local) ? "[ALLY] " : "[ENEMY] ";
-                if (st.hp >= 0) std::snprintf(tag, sizeof(tag), "%s%s%s  %.0f", tp, NameOf(i).c_str(), LvSuffix(i).c_str(), double(st.hp));
+                if (st.hp >= 0 && g_hud.tag_hp) std::snprintf(tag, sizeof(tag), "%s%s%s  %.0f", tp, NameOf(i).c_str(), LvSuffix(i).c_str(), double(st.hp));
                 else std::snprintf(tag, sizeof(tag), "%s%s%s", tp, NameOf(i).c_str(), LvSuffix(i).c_str());
-                ImVec2 sz = ImGui::CalcTextSize(tag);
+                const float ts = float(g_hud.tag_size) / 100.f;
+                ImVec2 sz = HSize(tag, ts);
                 ImVec2 p(sx * disp.x - sz.x / 2, sy * disp.y - sz.y - 4);
-                dl->AddRectFilled(ImVec2(p.x - 4, p.y - 1), ImVec2(p.x + sz.x + 4, p.y + sz.y + 1), IM_COL32(0, 0, 0, 150), 3);
-                if (TeamsOn()) dl->AddRect(ImVec2(p.x - 4, p.y - 1), ImVec2(p.x + sz.x + 4, p.y + sz.y + 1), TeamCol(TeamOf(i)), 3, 0, 2.f);
-                dl->AddText(p, st.hp == 0.f ? IM_COL32(160, 160, 160, 255) : TeamsOn() ? TeamCol(TeamOf(i)) : SlotCol(i), tag);
+                dl->AddRectFilled(ImVec2(p.x - 4, p.y - 1), ImVec2(p.x + sz.x + 4, p.y + sz.y + 1), HudA(IM_COL32(0, 0, 0, 150), g_hud.tag_alpha), 3);
+                if (TeamsOn()) dl->AddRect(ImVec2(p.x - 4, p.y - 1), ImVec2(p.x + sz.x + 4, p.y + sz.y + 1), HudA(TeamCol(TeamOf(i)), g_hud.tag_alpha), 3, 0, 2.f);
+                HText(dl, p, st.hp == 0.f ? IM_COL32(160, 160, 160, 255) : TeamsOn() ? TeamCol(TeamOf(i)) : SlotCol(i), tag, ts, g_hud.tag_alpha);
                 tags_now += (tags_now.empty() ? "" : ", ") + std::to_string(i + 1) + " " + NameOf(i);
             }
         }
     }
     { static uint32_t tags_ms = 0; if (g_sess == 2 && g_tags && Ms() - tags_ms > 10000) { tags_ms = Ms(); LOGR("tags: drawn over seats [%s]", tags_now.c_str()); } }
-    if (g_relay && g_lobby && !g_room_name.empty()) {
+    if (g_hud.lobby && g_relay && g_lobby && !g_room_name.empty()) {
         std::string ls = "Lobby: " + g_lobby_state + (g_lobby_code.empty() ? "" : "   room code " + g_lobby_code) + (g_lobby_rtt ? "   relay ping " + std::to_string(g_lobby_rtt.load()) + " ms" : "");
-        ImVec2 sz = ImGui::CalcTextSize(ls.c_str());
-        dl->AddRectFilled(ImVec2(disp.x - sz.x - 22, disp.y - 26), ImVec2(disp.x - 8, disp.y - 6), IM_COL32(0, 0, 0, 140), 3);
-        dl->AddText(ImVec2(disp.x - sz.x - 15, disp.y - 24), g_lobby_state == "in room" ? IM_COL32(140, 230, 140, 255) : IM_COL32(255, 200, 100, 255), ls.c_str());
+        ImVec2 sz = HSize(ls.c_str(), S);
+        const float by = disp.y - 6 - std::max(20.f, sz.y + 4);
+        dl->AddRectFilled(ImVec2(disp.x - sz.x - 22, by), ImVec2(disp.x - 8, disp.y - 6), HudA(IM_COL32(0, 0, 0, 140)), 3);
+        HText(dl, ImVec2(disp.x - sz.x - 15, by + 2), g_lobby_state == "in room" ? IM_COL32(140, 230, 140, 255) : IM_COL32(255, 200, 100, 255), ls.c_str(), S, g_hud.alpha);
     }
     if (g_help) {
         const char* lines[] = {
@@ -2827,6 +2851,7 @@ void DrawOverlay() {
             "T          type a chat message, Enter sends, Esc cancels",
             "Tab        hold for the scoreboard",
             "F1         this help        F2   name tags on/off        F5-F8  quick chat",
+            "HUD        SETTINGS > HUD OPTIONS (main menu or pause menu): hide, resize or dim each piece",
             "Shift      (host, in menus) go on without waiting for the others",
             "Fire = LMB or K    Aim/draw = RMB or L    (everything else is the game's own)",
             "",
@@ -2858,31 +2883,32 @@ void DrawOverlay() {
     // scoreboard (Tab held), winner banner. The kill feed is drawn with the chat (ChatDraw).
     {
         bool tab = g_force_sb || (input::RigOn() ? input::AsyncDown(VK_TAB) : (GetForegroundWindow() && (GetAsyncKeyState(VK_TAB) & 0x8000)));
-        if (g_rule_time > 0 && g_match_start && g_winner == -1) {
+        const bool timer_on = g_hud.timer && g_rule_time > 0 && g_match_start && g_winner == -1;
+        float ty0 = 42 + top_dy;
+        if (timer_on) {
             uint32_t left = uint32_t(g_rule_time) * 60 - (Ms() - g_match_start) / 1000;
             char tt[24]; std::snprintf(tt, sizeof(tt), "TIME %u:%02u", left / 60, left % 60);
-            ImVec2 sz = ImGui::CalcTextSize(tt);
-            dl->AddRectFilled(ImVec2((disp.x - sz.x) / 2 - 6, 42), ImVec2((disp.x + sz.x) / 2 + 6, 44 + sz.y), IM_COL32(0, 0, 0, 160), 3);
-            dl->AddText(ImVec2((disp.x - sz.x) / 2, 43), left < 30 ? IM_COL32(255, 120, 120, 255) : IM_COL32(255, 255, 255, 255), tt);
+            ImVec2 sz = HSize(tt, S);
+            dl->AddRectFilled(ImVec2((disp.x - sz.x) / 2 - 6, ty0), ImVec2((disp.x + sz.x) / 2 + 6, ty0 + 2 + sz.y), HudA(IM_COL32(0, 0, 0, 160)), 3);
+            HText(dl, ImVec2((disp.x - sz.x) / 2, ty0 + 1), left < 30 ? IM_COL32(255, 120, 120, 255) : IM_COL32(255, 255, 255, 255), tt, S, g_hud.alpha);
+            ty0 += 2 + sz.y + 6;
         }
-        if (TeamsOn() && g_match_start) {   // team deathmatch: the team score is always on screen
+        if (g_hud.teamscore && TeamsOn() && g_match_start) {   // team deathmatch: the team score is always on screen
             char ts[64]; std::snprintf(ts, sizeof(ts), "RED %d  -  %d BLUE", TeamKills(0), TeamKills(1));
             char tl[48]; std::snprintf(tl, sizeof(tl), "You are on team %s", TeamName(TeamOf(g_local)));
-            ImVec2 sz = ImGui::CalcTextSize(ts), sl = ImGui::CalcTextSize(tl);
-            float ty = (g_rule_time > 0 && g_winner == -1) ? 44 + sz.y + 6 : 42;
+            ImVec2 sz = HSize(ts, S), sl = HSize(tl, S);
+            float ty = ty0;
             float tx = (disp.x - sz.x) / 2;
-            dl->AddRectFilled(ImVec2(tx - 8, ty), ImVec2(tx + sz.x + 8, ty + sz.y + sl.y + 4), IM_COL32(0, 0, 0, 170), 3);
-            float rw = ImGui::CalcTextSize("RED 00").x;
+            dl->AddRectFilled(ImVec2(tx - 8, ty), ImVec2(tx + sz.x + 8, ty + sz.y + sl.y + 4), HudA(IM_COL32(0, 0, 0, 170)), 3);
             char r1[16], b1[16]; std::snprintf(r1, sizeof(r1), "RED %d", TeamKills(0)); std::snprintf(b1, sizeof(b1), "%d BLUE", TeamKills(1));
-            dl->AddText(ImVec2(tx, ty + 1), TeamCol(0), r1);
-            dl->AddText(ImVec2(tx + sz.x - ImGui::CalcTextSize(b1).x, ty + 1), TeamCol(1), b1);
-            (void)rw;
-            dl->AddText(ImVec2((disp.x - ImGui::CalcTextSize("-").x) / 2, ty + 1), IM_COL32(255, 255, 255, 255), "-");
-            dl->AddText(ImVec2((disp.x - sl.x) / 2, ty + sz.y + 2), TeamCol(TeamOf(g_local)), tl);
+            HText(dl, ImVec2(tx, ty + 1), TeamCol(0), r1, S, g_hud.alpha);
+            HText(dl, ImVec2(tx + sz.x - HSize(b1, S).x, ty + 1), TeamCol(1), b1, S, g_hud.alpha);
+            HText(dl, ImVec2((disp.x - HSize("-", S).x) / 2, ty + 1), IM_COL32(255, 255, 255, 255), "-", S, g_hud.alpha);
+            HText(dl, ImVec2((disp.x - sl.x) / 2, ty + sz.y + 2), TeamCol(TeamOf(g_local)), tl, S, g_hud.alpha);
             static int lg_r = -1, lg_b = -1;
             if (TeamKills(0) != lg_r || TeamKills(1) != lg_b) { lg_r = TeamKills(0); lg_b = TeamKills(1); LOGR("teams: score RED %d - %d BLUE (I am %s)", lg_r, lg_b, TeamName(TeamOf(g_local))); }
         }
-        if (tab || g_winner != -1) {
+        if ((tab && g_hud.scoreboard) || g_winner != -1) {   // MATCH OVER always shows
             int rows = 1;
             for (int i = 0; i < kMaxSlots; i++) if (i == g_local || g_seen[i] || BotSlot(i)) rows++;
             { static uint32_t sb_ms = 0; if (g_winner != -1 && Ms() - sb_ms > 15000) { sb_ms = Ms(); std::string nm; for (int i = 0; i < kMaxSlots; i++) if (i == g_local || g_seen[i] || BotSlot(i)) nm += (nm.empty() ? "" : " | ") + NameOf(i) + " " + std::to_string(g_kills[i]) + "/" + std::to_string(g_deaths[i]);

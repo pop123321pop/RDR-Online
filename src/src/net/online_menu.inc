@@ -67,7 +67,7 @@ void ResetSessionState() {
 static const char* const kWeaponNames[] = {"Rifle Testudine","Lightning Rifle","Black Pistol","Old Pistol","Old Pistol (upgraded)","Revolver","Revolver (upgraded)","Twin Revolvers","Twin Revolvers (upgraded)","Widowmaker","Widowmaker (upgraded)","Scorpion","Breech Loader","Breech Loader (upgraded)","The Lion (shotgun)","The Lion (upgraded)","Twelve Gauge","Twelve Gauge (upgraded)","Owl Rifle","Owl Rifle (upgraded)","Repeating Rifle","Repeating Rifle (upgraded)","High Calibre Rifle","High Calibre (upgraded)","Six Shooter","Six-Shooter (upgraded)","Pacificador","Pacificador (upgraded)","Inquisitor","Halcon Rifle","Halcon Rifle (upgraded)","Bayonet Rifle","Bayonet Rifle (upgraded)","Oppressor","Sawn Off Shotgun","Sawn-Off (upgraded)","Escopeta","Escopeta (upgraded)","Zwei Fasser","Knife","Bottle","Hunting Knife","Dynamite","Fire Bottle (Molotov)","Snake Oil","Showstoppers","Showstopper","Faith","Martillo Del Dios","Sacred Bow","Temperance","Gatling Gun (coffin, boss)","Gatling Gun (mounted, heavy)","Gatling Gun (mounted)","Hellfire (boss dynamite)"};
 constexpr int kWeaponNameCount = 55;
 static const char* WeaponNameOf(int id) { int f = ContentFind(2, std::to_string(id).c_str()); const char* n = f >= 0 ? ContentName(2, f) : nullptr; return n ? n : (id >= 0 && id < kWeaponNameCount ? kWeaponNames[id] : "?"); }
-enum class Scr { Closed, Main, HostSetup, Browse, Settings, Text, Lobby, Pause, Admin, Shop, Quests, Story, Info, Cheats };
+enum class Scr { Closed, Main, HostSetup, Browse, Settings, Text, Lobby, Pause, Admin, Shop, Quests, Story, Info, Cheats, Hud };
 Scr g_scr = Scr::Closed, g_scr_prev = Scr::Main;
 int g_sel = 0, g_scroll = 0;
 int g_sess = 0;               // 0 none, 1 hosting/joined (lobby), 2 match started
@@ -123,6 +123,27 @@ void SetLocalSlot(int slot) {
 
 // ---- ini ----
 std::string Cfg(const std::string& v) { return v; }
+// HUD options (net.cpp HudCfg). game_hud: the game's own HUD (health, ammo, map) through the No HUD cheat hook (game/hud.cpp), the same switch as
+// the TOGGLE HUD key; the ini keeps the page's choice only, the key's toggles are not saved.
+bool g_hud_game = true;
+std::vector<std::pair<const char*, bool*>> HudBools() {
+    return {{"hud_status", &g_hud.status}, {"hud_roster", &g_hud.roster}, {"hud_timer", &g_hud.timer}, {"hud_teamscore", &g_hud.teamscore}, {"hud_toasts", &g_hud.toasts},
+            {"hud_lobby", &g_hud.lobby}, {"hud_chat", &g_hud.chat}, {"hud_feed", &g_hud.feed}, {"hud_scoreboard", &g_hud.scoreboard}, {"tag_hp", &g_hud.tag_hp},
+            {"tag_aim", &g_hud.tag_aim}, {"game_hud", &g_hud_game}};
+}
+std::vector<std::pair<const char*, int*>> HudInts() {
+    return {{"hud_scale", &g_hud.scale}, {"hud_alpha", &g_hud.alpha}, {"tag_size", &g_hud.tag_size}, {"tag_alpha", &g_hud.tag_alpha}, {"tag_dist", &g_hud.tag_dist}};
+}
+void HudClamp() {
+    g_hud.scale = std::max(60, std::min(160, g_hud.scale)); g_hud.alpha = std::max(20, std::min(100, g_hud.alpha));
+    g_hud.tag_size = std::max(50, std::min(160, g_hud.tag_size)); g_hud.tag_alpha = std::max(10, std::min(100, g_hud.tag_alpha));
+    g_hud.tag_dist = std::max(0, std::min(500, g_hud.tag_dist));
+}
+bool HudIniKey(const std::string& k, const std::string& v) {
+    for (auto& [n, p] : HudBools()) if (k == n) { *p = v != "0"; if (p == &g_hud_game) app::HudHidden() = !g_hud_game; return true; }
+    for (auto& [n, p] : HudInts()) if (k == n) { *p = std::atoi(v.c_str()); HudClamp(); return true; }
+    return false;
+}
 void IniSave() {
     auto path = app::ExeDir() / "rdr-online.ini";
     std::vector<std::string> lines;
@@ -163,6 +184,8 @@ void IniSave() {
         {"password", g_room_password},
         {"menu", g_menu_auto ? "1" : "0"},
     };
+    for (auto& [n, p] : HudBools()) kv.push_back({n, *p ? "1" : "0"});
+    for (auto& [n, p] : HudInts()) kv.push_back({n, std::to_string(*p)});
     for (auto& [k, v] : kv) {
         bool found = false;
         for (auto& l : lines) {
@@ -1191,6 +1214,8 @@ Item TextRow(const std::string& l, std::string& v, size_t max, bool upper, bool 
     i.act = [pv, title, max, upper] { OpenText(title, *pv, max, upper, [pv](const std::string& s) { *pv = s; IniSave(); }); };
     return i;
 }
+std::string FmtPct(int v) { return std::to_string(v) + "%"; }
+std::string FmtDist(int v) { return v <= 0 ? "any" : std::to_string(v) + " m"; }
 std::string FmtKills(int v) { return v <= 0 ? "off" : std::to_string(v); }
 std::string FmtTime(int v) { return v <= 0 ? "off" : std::to_string(v) + " min"; }
 std::string FmtHp(int v) { return std::to_string(v) + "%"; }
@@ -1600,11 +1625,41 @@ void BuildItems() {
         }
         v.push_back(Hdr("Interface"));
         v.push_back(BoolRow("Chat", g_cfg_chat));
-        v.push_back(BoolRow("Name tags over players", g_tags));
+        v.push_back(Btn("HUD OPTIONS", [] { g_scr = Scr::Hud; g_sel = 0; g_scroll = 0; }, true, "name tags, chat, kill feed, text size ..."));
         v.push_back(BoolRow("Sounds (kill / death / chat)", g_sfx));
         v.push_back(BoolRow("Open this menu at start", g_menu_auto));
         v.push_back(Btn("BACK", [] { SettingsBack(); }));
         break;
+    case Scr::Hud: {   // each row is saved as it changes and shows as soon as the menu closes
+        v.push_back(Hdr("Name tags"));
+        v.push_back(BoolRow("Name tags over players (F2)", g_tags));
+        v.push_back(IntRow("Name tag size", g_hud.tag_size, 50, 160, 10, FmtPct));
+        v.push_back(IntRow("Name tag opacity", g_hud.tag_alpha, 10, 100, 10, FmtPct));
+        v.push_back(IntRow("Name tag distance", g_hud.tag_dist, 0, 500, 25, FmtDist));
+        v.push_back(BoolRow("Only near the crosshair", g_hud.tag_aim));
+        v.push_back(BoolRow("Health on name tags", g_hud.tag_hp));
+        v.push_back(Hdr("Screen"));
+        v.push_back(IntRow("HUD text size", g_hud.scale, 60, 160, 10, FmtPct));
+        v.push_back(IntRow("HUD opacity", g_hud.alpha, 20, 100, 10, FmtPct));
+        v.push_back(BoolRow("Status line (name, ping, room)", g_hud.status));
+        v.push_back(BoolRow("Player list (health)", g_hud.roster));
+        v.push_back(BoolRow("Chat lines", g_hud.chat));
+        v.push_back(BoolRow("Kill feed", g_hud.feed));
+        v.push_back(BoolRow("Match timer", g_hud.timer));
+        v.push_back(BoolRow("Team score", g_hud.teamscore));
+        v.push_back(BoolRow("XP and level-up banners", g_hud.toasts));
+        v.push_back(BoolRow("Lobby / relay ping line", g_hud.lobby));
+        v.push_back(BoolRow("Scoreboard on Tab", g_hud.scoreboard));
+        {
+            Item g; g.label = "Game HUD (health, ammo, map)"; g.adjustable = true; g.value = app::HudHidden() ? "OFF" : "ON";
+            g.act = [] { g_hud_game = app::HudHidden(); app::HudHidden() = !g_hud_game; IniSave(); };
+            g.adj = [](int) { g_hud_game = app::HudHidden(); app::HudHidden() = !g_hud_game; IniSave(); };
+            v.push_back(g);
+        }
+        v.push_back(Btn("RESET HUD TO DEFAULT", [] { g_hud = HudCfg{}; g_tags = true; g_hud_game = true; app::HudHidden() = false; IniSave(); Notice("HUD options are back to the default"); LOGR("hud: options reset to the default"); }));
+        v.push_back(Btn("BACK", [] { g_scr = Scr::Settings; g_sel = 0; g_scroll = 0; }));
+        break;
+    }
     case Scr::Lobby: {
         int n = PeerCount();
         v.push_back(Hdr(g_host ? "Players in your room" : "Players in the room"));
@@ -1984,7 +2039,7 @@ void DrawPanel(const In& in, ImVec2 disp) {
         dl->AddText(ImVec2(ox, oy + lh * 5.1f), kGrey, "Enter / A = done     Esc / B = cancel");
         return;
     }
-    const char* title = g_scr == Scr::Main ? "RDR  ONLINE" : g_scr == Scr::HostSetup ? "HOST A GAME" : g_scr == Scr::Browse ? "SERVER BROWSER" : g_scr == Scr::Info ? "SERVER INFO" : g_scr == Scr::Settings ? "SETTINGS" : g_scr == Scr::Lobby ? (g_host ? "LOBBY (HOST)" : "LOBBY") : g_scr == Scr::Admin ? "ADMIN POWERS" : (RDR_PLAYTEST_CHEATS && g_scr == Scr::Cheats) ? "CH" "EATS" : g_scr == Scr::Shop ? "SHOP" : g_scr == Scr::Quests ? "QUESTS" : g_scr == Scr::Story ? "STORY LEVELS" : "ONLINE";
+    const char* title = g_scr == Scr::Main ? "RDR  ONLINE" : g_scr == Scr::HostSetup ? "HOST A GAME" : g_scr == Scr::Browse ? "SERVER BROWSER" : g_scr == Scr::Info ? "SERVER INFO" : g_scr == Scr::Settings ? "SETTINGS" : g_scr == Scr::Hud ? "HUD OPTIONS" : g_scr == Scr::Lobby ? (g_host ? "LOBBY (HOST)" : "LOBBY") : g_scr == Scr::Admin ? "ADMIN POWERS" : (RDR_PLAYTEST_CHEATS && g_scr == Scr::Cheats) ? "CH" "EATS" : g_scr == Scr::Shop ? "SHOP" : g_scr == Scr::Quests ? "QUESTS" : g_scr == Scr::Story ? "STORY LEVELS" : "ONLINE";
     float y = disp.y * 0.07f;
     Shadow(dl, ImVec2(x0, y), kGold, title, 2.0f);
     y += lh * 2.6f;
@@ -2630,6 +2685,7 @@ void MenuFrame() {
         case Scr::HostSetup: case Scr::Browse: GoMain(); break;
         case Scr::Info: g_scr = Scr::Browse; g_sel = 0; g_scroll = 0; break;
         case Scr::Settings: SettingsBack(); break;
+        case Scr::Hud: g_scr = Scr::Settings; g_sel = 0; g_scroll = 0; break;
         case Scr::Pause: CloseMenu(); break;
         case Scr::Admin: g_scr = Scr::Pause; g_sel = 0; g_scroll = 0; break;
         case Scr::Cheats: CloseMenu(); break;

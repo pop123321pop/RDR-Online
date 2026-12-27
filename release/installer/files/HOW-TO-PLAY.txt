@@ -22,7 +22,7 @@ HOSTING AND JOINING (a room you host runs on your own PC; our own room, the Salo
               The join code lets the people you give it to find your internet address. Share it only with people you trust.
   JOIN GAME   The Internet tab lists the Saloon (no code needed): pick it, then JOIN. If it says the server is offline, try later.
               ENTER ROOM CODE: paste (Ctrl+V) or type the host's code. On the same network the room also shows under the LAN tab.
-  SETTINGS    your name, chat, name tags, sounds.
+  SETTINGS    your name, chat, sounds, HUD OPTIONS (name tags, kill feed, text size ...).
   QUIT GAME   closes the game (press it twice). It is on the ONLINE menu and in the pause menu, so a gamepad is all you need.
   Text (name, room code, chat): type on your keyboard (Steam handheld: STEAM + X opens its keyboard), Ctrl+V pastes.
   Enter or gamepad A = done, Esc or gamepad B = cancel. There is no on-screen keyboard in the menu itself.
@@ -41,6 +41,13 @@ IN A MATCH
   On a 24/7 server (a room that runs by itself, nobody plays as its host): players vote. Chat "!vote nextmap", "!vote nobots" or "!vote bots",
   then everybody "!yes" or "!no"; the pause menu has the same votes as rows for a gamepad. More than half must say yes in 30 s.
   Want to run such a server yourself? See HOW-TO-RUN-A-SERVER.txt.
+
+HUD OPTIONS (SETTINGS > HUD OPTIONS, from the ONLINE menu or the pause menu in a match; for everybody, not only the host)
+  Name tags: on/off (same as F2), size, opacity, how far away a player still gets a tag, only near the crosshair, health on the tag.
+  Text size and opacity of the rest of the online HUD, and on/off for each piece: status line, player list, chat lines, kill feed,
+  match timer, team score, XP banners, lobby line, scoreboard on Tab, and the game's own HUD (health, ammo, map).
+  Changes are saved at once and show when you close the menu. RESET HUD TO DEFAULT puts everything back.
+  Chat lines OFF only hides the lines: T still opens the chat box. MATCH OVER, warnings and menus always show.
 
 CHARACTERS AND DEAD EYE
   Lobby / pause menu: "Your character (next match)" picks who you play (48 Showdown characters).

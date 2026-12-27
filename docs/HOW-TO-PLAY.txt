@@ -23,7 +23,7 @@ HOSTING AND JOINING (there is no server: the host's own PC runs the room)
               home network only, type your public address in SETTINGS > Public address and copy the join code again.
               The join code lets the people you give it to find your internet address. Share it only with people you trust.
   JOIN GAME   ENTER ROOM CODE: paste (Ctrl+V) or type the host's code. On the same network the room also shows under the LAN tab.
-  SETTINGS    your name, chat, name tags, sounds.
+  SETTINGS    your name, chat, sounds, HUD OPTIONS (name tags, kill feed, text size ...).
   QUIT GAME   closes the game (press it twice). It is on the ONLINE menu and in the pause menu, so a gamepad is all you need.
   Text (name, room code, chat): type on your keyboard (Steam Deck: STEAM + X opens its keyboard), Ctrl+V pastes.
   Enter or gamepad A = done, Esc or gamepad B = cancel. There is no on-screen keyboard in the menu itself.
@@ -39,6 +39,13 @@ IN A MATCH
   Joining while a match runs: with up to 3 players in the match the host reloads the same map and you are in (scores kept).
   From the 4th player on you wait in the lobby and join at the next map; the lobby says so.
   Chat: T, type, Enter.  Tab = scoreboard.  F1 = help.  F2 = name tags.
+
+HUD OPTIONS (SETTINGS > HUD OPTIONS, from the ONLINE menu or the pause menu in a match; for everybody, not only the host)
+  Name tags: on/off (same as F2), size, opacity, how far away a player still gets a tag, only near the crosshair, health on the tag.
+  Text size and opacity of the rest of the online HUD, and on/off for each piece: status line, player list, chat lines, kill feed,
+  match timer, team score, XP banners, lobby line, scoreboard on Tab, and the game's own HUD (health, ammo, map).
+  Changes are saved at once and show when you close the menu. RESET HUD TO DEFAULT puts everything back.
+  Chat lines OFF only hides the lines: T still opens the chat box. MATCH OVER, warnings and menus always show.
 
 CHARACTERS AND DEAD EYE
   Lobby / pause menu: "Your character (next match)" picks who you play (48 Showdown characters).

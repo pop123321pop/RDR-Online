@@ -15,6 +15,9 @@ IN THIS VERSION
   - QUIT GAME on the ONLINE menu and in the pause menu (press twice): the whole thing works with a gamepad only.
 
 NEW IN THIS BUILD
+  - v62: HUD OPTIONS in SETTINGS (also in the pause menu, for everybody): name tags on/off, size, opacity, distance, only near
+    the crosshair, health on the tag; text size and opacity of the online HUD; each piece on or off (chat lines, kill feed, timer,
+    player list, status line, banners, scoreboard on Tab, the game's own HUD); RESET HUD TO DEFAULT. Plays with v61 rooms.
   - v61: CHANGE CHARACTER is in the pause menu for everybody (left / right). You play the new one from the next match.
   - v60: other players and bots face the way they really face. Before, on a 24/7 server (such as the Saloon) the other
     people's copies often faced somewhere else, even backwards, and bots twitched round.
