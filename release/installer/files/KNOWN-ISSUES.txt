@@ -1,6 +1,8 @@
 RDR ONLINE - KNOWN ISSUES (honest list; this is a fan-made prototype)
 ======================================================================
 NOT TESTED YET
+  - v62 HUD OPTIONS: checked in a quick start of the game (the page opens, a change is saved), not yet in a real match.
+    The "Game HUD" row uses the game's own No HUD switch; whether it hides everything online has not been tried.
   - 8 real people on 8 PCs in one room. Tested: 8 real game clients in one room, all running on ONE test PC (join, play, leave, quit,
     new match, rejoin, host leaves), and 4 clients + 4 bots on a bad connection (8 % packet loss, 120 ms).
   - Play over the internet between two homes with this exact version (needs the host's router to open UDP 27050, by UPnP or by hand).
