@@ -115,7 +115,7 @@ void BuildShowdownSession(X86Context& ctx, uint32_t mask, uint32_t bots) {
             G<uint8_t>(e) = human ? 1 : 0;
             const char* pc = net::CharacterCode(sl); char cb[8];
             if (pc) { cb[0] = 'm'; std::memcpy(cb + 1, pc, 3); cb[4] = 0; }
-            std::strcpy(static_cast<char*>(HostPtr(e + 1)), pc ? cb : kChar[r & 3]);
+            std::strcpy(static_cast<char*>(HostPtr(e + 1)), pc ? cb : kChar[sl & 3]);   // v60 point 11: a person with no pick gets the SEAT's default on every PC (was the record index: records are local-first, so two PCs built the same person as Red on one, Christina on the other)
             if (sl >= 8) W32(e + 0x0C, net::RuleTeams() == 2 ? 2u : 0u);   // the house (a dedicated server's own record 0, no seat): team match = a native team of its own, never a 5th on a side
             else W32(e + 0x0C, net::RuleTeams() == 2 ? uint32_t(sl & 1) : uint32_t(sl & 3));
             W32(e + 0x14, 1); W32(e + 0x3C, 1); W32(e + 0x118, 9);
@@ -290,6 +290,12 @@ X86_FUNC(sub_StateMachineStep) {
                 ctx.ecx = cc;
                 CallGuest(ctx, R32(R32(cc) + 0x104), {uint32_t(ct), 0, 0, 1});
                 net::CopyGiveDone(cc, ct);
+            }
+            uint32_t pe, pf; int32_t pa; int pt;   // v60 point 12: a copy crouches / stands / rolls like its owner (engine calls 0x8FE10 / 0x8FF10 / 0x2242A0 / 0x224B50)
+            if (net::TakePoseCmd(&pe, &pf, &pa, &pt) && pe >= 0x80000000u && pe < 0x87FFF000u) {
+                ctx.ecx = pe;
+                uint32_t r = pa >= 0 ? CallGuest(ctx, pf, {uint32_t(pa)}) : CallGuest(ctx, pf, {});
+                net::PoseDone(pt, r);
             }
         }
     }

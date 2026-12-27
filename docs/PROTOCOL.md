@@ -76,4 +76,5 @@ to compare the layouts with net.cpp and the host-only rules with both relays.
 | HelloPacket | RDH1 | 36 | 4 | All | About 1/s during local look updates |
 | GamePacket | RDG1 | 16 | 4 | Host | Commands in bursts, clock about 1/s, two score snapshots every 3 s |
 | ArmsPacket | RDW1 | 20 | 4 | Players in seats 0–3 | On inventory change and about 1/s |
+| PosePacket | RDQ1 | 16 | 4 | All (v60+) | Crouch / roll: 3 copies on change, about 1/s in play; older builds drop it |
 | AdminPacket | RDA1 | 44 | 4 | Host | Flags four times on change and about 1/s while set, actions six times |

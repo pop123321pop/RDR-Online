@@ -18,6 +18,8 @@ void ResetSessionState() {
             g_peer_data[i] = 0;
             g_seen[i] = false;
             g_queues[i].clear();
+            for (CamAt& a : g_cam_ring[i]) a = CamAt{};
+            if (i < kNativeHumans) g_cam_play[i] = 0;
             g_next_seqs[i] = 0;
             g_remote_pads[i] = input::Pad{};
             g_remote_states[i] = StatePacket{};
@@ -197,9 +199,9 @@ const char* kBrTabs[4] = {"INTERNET", "FAVORITES", "HISTORY", "LAN"};
 const char* kBrSorts[5] = {"Name", "Map", "Mode", "Players", "Ping"};
 
 bool RelayAddrOk() { return !g_relay_addr.empty() && g_relay_addr.rfind("RELAY_HOST", 0) != 0; }
-// The built-in room list: the project's own room (the Saloon, on a rented relay) is in every Internet tab on a fresh install. This address serves the
-// room LIST and joining a room from it only: a player who hosts never opens a room there (hosting reads g_relay_addr / RelayAddrOk only), and the
-// ini is not changed. A relay_addr set in SETTINGS replaces it.
+// our own room (the Saloon, on the rented relay) is in every Internet tab on a fresh install. This built-in address serves the room LIST
+// and joining a room from it only: a player who hosts never opens a room there (hosting reads g_relay_addr / RelayAddrOk only, unchanged), and the
+// ini is not changed. A relay_addr set in SETTINGS replaces it. The address is the rented server's, never a home address.
 const char kListAddr[] = "64.177.113.28:27050";
 std::string ListAddr() { return RelayAddrOk() ? g_relay_addr : std::string(kListAddr); }
 bool ListIsBuiltin() { return !RelayAddrOk(); }
@@ -1652,6 +1654,12 @@ void BuildItems() {
         v.push_back(Btn("RESUME", [] { CloseMenu(); }));
         v.push_back(Btn("SCOREBOARD", [] { g_force_sb = !g_force_sb; CloseMenu(); }, true, g_force_sb ? "on" : "off"));
         v.push_back(Btn("CHAT", [] { OpenText("Say", "", 99, false, [](const std::string& t) { if (g_cfg_chat) ChatSend(t); CloseMenu(); }); }, g_cfg_chat, g_cfg_chat ? "" : "(off)"));
+        {   // v61: everybody picks their next character here, not only the host (it stood in the host's block below)
+            Item ci; ci.label = "CHANGE CHARACTER (next match)"; ci.adjustable = true; ci.value = g_cfg_char < 0 ? "default" : CharName(g_cfg_char);
+            ci.adj = [](int d) { g_cfg_char = CharStep(g_cfg_char, d); IniSave(); };
+            ci.act = [] { g_cfg_char = CharStep(g_cfg_char, 1); IniSave(); };
+            v.push_back(ci);
+        }
         if (kRpgMenus) v.push_back(Btn("SHOP / QUESTS", [] { GoShop(); }, HaveChar(), HaveChar() ? "" : "(no character)"));
         v.push_back(Btn("ADMIN POWERS", [] { g_scr = Scr::Admin; g_sel = 0; g_scroll = 0; }, g_host && g_local == g_host_slot, g_host ? "" : "(host only)"));
         v.push_back(Btn("SETTINGS", [] { GoSettings(); }));
@@ -1667,10 +1675,6 @@ void BuildItems() {
             mi.adj = [](int d) { { int n = std::max(1, ContentCount(1)); g_map_pick = ((g_map_pick + d) % n + n) % n; } IniSave(); };
             mi.act = [] { g_map_pick = (g_map_pick + 1) % std::max(1, ContentCount(1)); IniSave(); };
             v.push_back(mi);
-            // Deck 11/30: 'Health display' row removed (see lobby)
-        { Item ci; ci.label = "Your character (next match)"; ci.adjustable = true; ci.value = g_cfg_char < 0 ? "default" : CharName(g_cfg_char);
-              ci.adj = [](int d) { g_cfg_char = CharStep(g_cfg_char, d); IniSave(); };
-              ci.act = [] { g_cfg_char = CharStep(g_cfg_char, 1); IniSave(); }; v.push_back(ci); }
             {   // two presses within 4 s, then MATCH OVER + 12 s countdown (never an instant reload)
                 static uint32_t armed = 0;
                 bool live = armed && Ms() - armed < 4000;

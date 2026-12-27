@@ -90,7 +90,7 @@ GAME = {
     (b"RDK1", 12): (6, True),    (b"RDP1", 110): (6, False), (b"RDO1", 66): (12, True),
     (b"RDB1", 492): (8, True),   (b"RDI1", 16): (4, False),  (b"RDM1", 12): (4, False),
     (b"RDB1", 16): (4, False),   (b"RDH1", 36): (4, False),  (b"RDG1", 16): (4, True),
-    (b"RDW1", 20): (4, False),   (b"RDA1", 44): (4, True),
+    (b"RDW1", 20): (4, False),   (b"RDA1", 44): (4, True),   (b"RDQ1", 16): (4, False),
 }
 
 def may_forward(buf, member, host):

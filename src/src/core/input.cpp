@@ -181,6 +181,7 @@ bool TypesText(int vk) {
 // is answered with rig\ack.txt = "X done" when the script has run. Virtual keys stay down across scripts until `up`.
 std::atomic<bool> g_rig_on{false};
 std::atomic<uint8_t> g_rig_keys[256];
+std::atomic<int> g_rig_stick[4];        // `stick LX LY RX RY MS`: the sticks of a virtual controller on the keyboard's port
 std::atomic<bool> g_rig_notap{false};   // rdr-online.ini rigtap=0: the menu samples the state only, as before v31 (the fail-before half of suite_ui UIT)
 std::atomic<uint32_t> g_rig_pad{0};   // virtual pad buttons for the online menu (MenuPadBits bits): the pad-only UI walk
 uint32_t RigPadBit(const std::string& n) {
@@ -282,6 +283,10 @@ void RigRun(const std::vector<std::string>& lines, const std::filesystem::path& 
             for (int n = num(2, 1); n > 0; n--) { RigSet(VK_LBUTTON, true); Sleep(DWORD(num(1, 120))); RigSet(VK_LBUTTON, false); Sleep(300); }
         } else if (v == "mouse") {
             for (int n = num(3, 1); n > 0; n--) { g_dx += num(1, 0); g_dy += num(2, 0); g_keyboard_ms = NowMs(); Sleep(15); }
+        } else if (v == "stick") {
+            for (int k = 0; k < 4; k++) g_rig_stick[k] = num(size_t(k) + 1, 0);
+            Sleep(DWORD(num(5, 500)));
+            for (auto& axis : g_rig_stick) axis = 0;
         } else if (v == "aimfire") {
             RigSet(VK_RBUTTON, true); Sleep(700);
             for (int n = num(1, 1); n > 0; n--) { RigSet(VK_LBUTTON, true); Sleep(120); RigSet(VK_LBUTTON, false); Sleep(350); }
@@ -963,6 +968,10 @@ Pad Poll(int port) {
         // the 250 ms port poller is no game update: only the game's threads press keys
         if (Active() && kernel::Current()) {
             Keyboard(p);
+        }
+        if (g_rig_on) {
+            int16_t* axes[] = {&p.lx, &p.ly, &p.rx, &p.ry};
+            for (int k = 0; k < 4; k++) if (int a = g_rig_stick[k]) *axes[k] = int16_t(a);
         }
     }
     if (g_blocked) p = Pad{.connected = p.connected};

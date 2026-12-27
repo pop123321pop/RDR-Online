@@ -12,6 +12,14 @@ as `src/README.md`.
 No game assets, disc data, generated game code or binaries are included. You need your own legally acquired copy of the
 game. The first start compiles the game's code for your PC.
 
+## Play
+Windows, with your own working recomp install (release V2). Download `RDR-Online-Setup-v61.exe` from the Releases page, close the
+game, run it and pick your recomp folder (the one with `RDR.exe`). To update, run it over the same folder. The first start rebuilds
+the game code once (1 to 5 minutes). Then: JOIN GAME > Internet tab. The program is not signed, so Windows may ask before it runs.
+
+Known gaps in v61: crouch and roll are not shown to other players, and copies of other players sometimes cheer or throw a bottle
+the player did not.
+
 ## Layout
 | Path | What |
 |---|---|

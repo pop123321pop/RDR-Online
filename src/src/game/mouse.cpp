@@ -12,7 +12,9 @@
 // nothing.
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -174,7 +176,7 @@ bool OnPort(uint32_t player, int port) {
     return pad && int(R32(pad + kPadPort)) == port;
 }
 
-bool MouseTurns(uint32_t player) { return OnPort(player, input::LookPort()); }
+bool MouseTurns(uint32_t player) { return OnPort(player, net::LookPort()); }
 
 // the player's aim may not soft lock: the keyboard and mouse were used last, or AIM ASSIST is off
 bool NoAimAssist(uint32_t player) {
@@ -379,6 +381,46 @@ void ApplyCoverTurn() {
     g_camera.turn = {};
 }
 
+// RDR-Online: the camera machine of each console port's player, for the copies of the other players online
+struct Seat {
+    uint32_t player = 0;
+    uint32_t machine = 0;
+    float bearing = 0.0f;  // the follow camera's at the end of its last tick
+};
+Seat g_seats[4];
+int g_ticking_port = -1;
+
+int PortOf(uint32_t player) {
+    uint32_t pad = R32(player + kPlayerPad);
+    int port = pad ? int(R32(pad + kPadPort)) : -1;
+    return port >= 0 && port < 4 ? port : -1;
+}
+
+int MachinePort(uint32_t machine) {
+    for (int i = 0; i < 4; i++) {
+        if (machine && g_seats[i].machine == machine) return i;
+    }
+    return -1;
+}
+
+// dev turnlog=1: each player's camera bearing, heading, aim pitch and place, for the test rig
+void LogTurns(bool play) {
+    static int frames = 0;
+    if (!play || ++frames % 6 != 0) return;
+    std::string line;
+    for (int i = 0; i < 4; i++) {
+        uint32_t p = g_seats[i].player;
+        if (!p) continue;
+        float* m = &G<float>(p + kBodyHeading);
+        float* pos = &G<float>(p + 0x4C);
+        char t[160];
+        std::snprintf(t, sizeof(t), " | P%d cam %.4f head %.4f pitch %.4f aim %d pos %.3f %.3f", i + 1, double(g_seats[i].bearing),
+                      double(std::atan2(m[6], m[8])), double(GF(p + kLookPitch)), int(Aiming(p)), double(pos[0]), double(pos[2]));
+        line += t;
+    }
+    LOGR("turn: look port %d%s", net::LookPort() + 1, line.c_str());
+}
+
 float TakeCameraYaw() {
     float yaw = g_camera.turn.x;
     g_camera.turn.x = 0.0f;
@@ -395,8 +437,9 @@ X86_FUNC(sub_InputUpdate) {
     input::SetScreen(screen);
     uint32_t player = R32(kPlayer);
     input::SetRiding(screen == input::Screen::Play && player && G<uint8_t>(player + kOnHorse));
-    // RDR-Online: online the mouse goes out as the right stick (net.cpp), not as a host-side turn
-    g_turn = screen == input::Screen::Play && !net::Enabled() ? TakeMotion() : Turn{};
+    g_turn = screen == input::Screen::Play && net::MouseLook() && !net::LookHeld() ? TakeMotion() : Turn{};
+    net::SentTurn(g_turn.x);  // RDR-Online: the pads are polled next, the sent one carries the turn as a stick
+    if (net::TurnLog()) LogTurns(screen == input::Screen::Play);
     if (!g_camera.ticked) g_camera.turn = {};
     g_camera.ticked = false;
     UpdateDeadZones();
@@ -406,6 +449,7 @@ X86_FUNC(sub_InputUpdate) {
 // NewLoadShow's enter, thiscall(state)
 X86_EXTERN_FUNC(__imp__sub_LoadShowEnter);
 X86_FUNC(sub_LoadShowEnter) {
+    for (Seat& s : g_seats) s = Seat{};
     g_camera = CameraTurn{};  // RDR-Online: a level load frees the old camera machine; a new machine at the same address made the camera tick use stale pointers (host crash on a rematch / next map with a second player)
     g_load_show = true;
     __imp__sub_LoadShowEnter(ctx, base);
@@ -481,6 +525,10 @@ X86_EXTERN_FUNC(__imp__sub_CameraInputs);
 X86_FUNC(sub_CameraInputs) {
     uint32_t player = ctx.ecx;
     __imp__sub_CameraInputs(ctx, base);
+    if (int port = PortOf(player); port >= 0) {
+        g_seats[port].player = player;
+        g_seats[port].machine = CameraMachine(player);
+    }
     if (!MouseTurns(player)) return;
     LatchCameraTurn(player);
     bool turned = g_camera.turn.x != 0.0f || g_camera.turn.y != 0.0f;
@@ -494,14 +542,17 @@ X86_FUNC(sub_CameraMachineTick) {
     bool mouse_camera = ctx.ecx && ctx.ecx == g_camera.machine;
     g_camera.ticking = mouse_camera;
     g_camera.followed = false;
+    g_ticking_port = MachinePort(ctx.ecx);
     if (mouse_camera) {
         ApplyCameraTilt();
         ApplyCoverTurn();
     }
     __imp__sub_CameraMachineTick(ctx, base);
     g_camera.ticking = false;
+    g_ticking_port = -1;
     if (!mouse_camera) return;
     g_camera.ticked = true;
+    if (!g_camera.followed) net::OwnBearing(NAN, NAN);  // no follow camera this frame: none to name
     g_camera.following = g_camera.followed;
     g_camera.clamp = g_camera.ticked_clamp;
     g_camera.ticked_clamp = 0;
@@ -525,6 +576,16 @@ X86_FUNC(sub_SetTiltUpdate) {
 // PlatformBearing DOF, onto the x87 stack; it adds the stick's swing next, then its angle limit
 void FollowCameraBearing(X86Context& ctx, uint8_t*) {
     if (g_camera.ticking) X87_ST(0) -= TakeCameraYaw();
+    if (g_ticking_port < 0) return;
+    // RDR-Online: the swing the game adds next is time * stick * rate. My bearing goes out with the pad; another player's
+    // copy walks by its owner's stick relative to this camera, so its camera ends the frame at the owner's bearing.
+    float full = GF(ctx.esp + 0x18) * GF(ctx.esp + 0x2C);
+    float swing = full * GF(ctx.esp + 0x28);
+    if (net::TurnLog() && g_camera.ticking && GF(ctx.esp + 0x28) != 0.0f) LOGR("curve: aim %d stick %.5f full %.6f", int(Aiming(R32(kPlayer))), double(GF(ctx.esp + 0x28)), double(full));
+    float bearing;
+    if (net::CopyBearing(g_ticking_port, &bearing)) X87_ST(0) = bearing - swing;
+    else if (g_camera.ticking) net::OwnBearing(float(X87_ST(0)) + swing, full);
+    g_seats[g_ticking_port].bearing = float(X87_ST(0)) + swing;
 }
 
 // the wagon camera's pivot (P_WagonStrafePivot_SetRadius), thiscall(action, context) ret 4

@@ -34,6 +34,8 @@ const char* CharacterCode(int slot);   // 3-letter code the player in this slot 
 int TakeGiveWeapon();
 bool TakeCopyGive(uint32_t* ctrl, int* type);   // G6: a weapon for a copy of a seat 1-4 person (its owner owns it)
 void CopyGiveDone(uint32_t ctrl, int type);
+bool TakePoseCmd(uint32_t* ecx, uint32_t* fn, int32_t* arg, int* tag);   // v60 point 12: one crouch / stand / roll call for a copy this frame (arg < 0 = no argument)
+void PoseDone(int tag, uint32_t eax);
 bool TestMount();
 bool ProbeActors();
 void HookAlive();   // the state-machine hook ran: the game code was linked with our RDR.lib
@@ -65,6 +67,14 @@ uint32_t CoopExtraActor(int j);      // actor of extra j (slot 4 + j) made by th
 int ExtraAI();                      // ini extras=N: computer actors beyond the 4 native players
 bool CoopWanted();                    // online.txt coop=1
 void FilterPad(int port, input::Pad& p);  // from input::Poll, every guest pad read
+// the mouse and gyro online (mouse.cpp): they turn the local player's own view by an angle, as in single player
+bool MouseLook();                         // false only in the dev control run (mouselook=0)
+bool LookHeld();                          // the view keeps still: chat, our menu, a dedicated server
+int LookPort();                           // the port whose view the mouse and gyro turn: my own seat's
+void SentTurn(float x);                   // this update's yaw, for the right stick in the sent pad
+void OwnBearing(float bearing, float full);   // my follow camera's bearing this frame, and its turn for a full stick
+bool CopyBearing(int port, float* bearing);   // the bearing of another player's camera, from its owner
+bool TurnLog();                           // dev turnlog=1
 void DrawOverlay();
 void OnPlayerLook(uint32_t player);
 float TakeOwnDamage(uint32_t player, uint32_t* health);   // look hook: damage queued for my player (hit reports, admin kill) -> caller runs the native TakeDamage

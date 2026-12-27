@@ -101,7 +101,7 @@ struct Packet {
     uint32_t echo_ms;  // last send_ms seen from the peer, for the round trip
     uint8_t slot;      // guest port these samples drive
     uint8_t count;
-    uint16_t reserved;
+    uint16_t cam;      // the sender's follow camera bearing with the newest sample (CamPack), 0 = none; older builds send 0 and do not read it, so the size and the version stay
     uint32_t sid;      // session id: random per StartNet; a new one from a slot resets its queues
     Sample samples[kRedundant];  // oldest first, the newest last
 };
@@ -200,6 +200,13 @@ struct ArmsPacket {
     uint8_t slot, cur, n, pad_;   // cur = the type in hand (255 = none), n = the types the inventory has room for
     uint32_t lo, hi;              // owned types 0-31 / 32-63
     uint32_t seq;
+};
+constexpr uint32_t kPoseMagic = 0x31514452;  // "RDQ1" (v60, point 12): a person's crouch + roll / dive, from its own PC on change (3 copies) and 1/s in play; the AI-class copies
+struct PosePacket {                            // on the other PCs crouch / roll with the engine's own calls. Older builds drop it (no packet of this magic + size there), relays pass it
+    uint32_t magic;
+    uint8_t slot, flags, roll_seq, roll_kind;  // flags bit0 = crouched ([ctrl+0xDB]); roll_kind 9..16 = roll mode (roll slot +0x1A0), 0x80|k = dive kind k (mover +0x2C), new roll_seq = a new one
+    uint32_t seq;
+    uint32_t pad_;
 };
 constexpr uint32_t kAdminMagic = 0x31414452;  // "RDA1": host admin powers (additive): cmd 1 = STATE (flags per slot, repeated 1/s), 2 = HEAL, 3 = KILL
 struct AdminPacket {
@@ -479,6 +486,20 @@ sockaddr_in g_peer{};
 std::mutex g_lock;
 input::Pad g_remote_pads[kIds];
 std::deque<Sample> g_queues[kIds];  // remote samples not yet played, per slot
+// The left stick walks a body relative to its own camera. The mouse and gyro turn the owner's camera by an angle, which no stick value carries exactly, so the
+// pad packet also names the owner's camera bearing and the copy's camera takes it (CopyBearing). Per seat a ring by sample number; g_lock.
+struct CamAt { uint32_t seq = 0; uint16_t cam = 0; };
+CamAt g_cam_ring[kIds][64];
+std::atomic<uint16_t> g_cam_play[kNativeHumans];     // the bearing the copy's camera has to end this frame at, 0 = none
+std::atomic<uint32_t> g_cam_word_ms[kIds];   // when a seat last named its camera: only builds that take mine do
+std::atomic<uint16_t> g_cam_own{0};      // my follow camera's bearing after its last tick
+constexpr float kTau = 6.28318531f;
+uint16_t CamPack(float a) { if (!std::isfinite(a)) return 0; float t = a / kTau; t -= std::floor(t); return uint16_t(1 + int(t * 65534.f) % 65534); }
+float CamUnpack(uint16_t c) { return float(c - 1) / 65534.f * kTau; }
+// what of my mouse and gyro turn the right stick in the sent pad still has to carry (radians, right positive): peers without the bearing turn the copy's camera with it
+std::mutex g_wire_lock; float g_wire_x = 0.f, g_wire_full = 0.f;
+bool g_cfg_mouselook = true;             // dev mouselook=0: the mouse as a right stick for the local player too (v58), the control run
+bool g_turnlog = false;                  // dev turnlog=1: the bearings and headings of every player, 10 times a second
 // G8 (one mover): what the pad replay played last for a port (game thread, under g_lock): the place carried by the sample played (cur), the one before it
 // (prev), the next one waiting (next, = the owner's place after the frame of the sample played), when, and how many in a row (0 = none yet)
 float g_play_cur[kNativeHumans][3], g_play_prev[kNativeHumans][3], g_play_next[kNativeHumans][3];
@@ -686,7 +707,14 @@ int g_cfg_botlegs = 1;
 // 0xD2973), so our write lasted until the next step: measured v53, a copy faced 47.6 degrees off its owner at the picture and snapped over 15 degrees 237 times
 // in a one-minute run of 6 bots. botface=1: every frame (with the legs, VelSet) the body's matrix B+0x68 AND the creature's are turned toward the owner's newest
 // facing, at most kFaceRate a second (no snap), and the copy's own turn speed B+0x10C is zeroed. botface=0 = v53 (the 20 Hz write into the creature's matrix).
-int g_cfg_botface = 0;   // v54: OFF. The 12/13 test: 16.8 degrees off / 1.58 % turns with it, 29.7 / 3.07 % without = better, not under the bar, so it stays off
+// v60 (copies of other players often faced the wrong way): ON again, for the
+// copies of PEOPLE too (an AI-class puppet: every other person in a house room such as the Saloon, seats 5-8 elsewhere; until v59 their facing was only the
+// 20 Hz write into the creature's matrix that BodyStep throws away, i.e. their copy's own AI's), at kFaceRate (dev facerate, degrees a second), and the facing is
+// written once more in the pre-render pass for every followed copy (after every body step of the frame, right before the picture). botface=0 = v59.
+int g_cfg_botface = 1;   // v54-v59: 0
+int g_cfg_facerate = 1080;   // degrees a second (had 540)
+uint32_t g_face_follow = 0;   // slots BotSmooth followed (alive, set) in this frame's pass: the pre-render facing write is for these only (never a body that lies)
+void FaceWrite(uint32_t a, uint32_t M);
 struct FaceTgt { uint32_t act = 0, ms = 0, last = 0; float r[9] = {}; };
 FaceTgt g_face_tgt[kIds];
 std::atomic<uint32_t> g_face_sets{0}, g_face_steps{0};
@@ -694,6 +722,7 @@ void LegsOff(uint32_t a); void LegsSweep(bool all);
 float g_leg_v[kIds][2] = {}; uint32_t g_leg_act[kIds] = {};   // the owner's drawn speed (x, z) the copy's legs were given for the frame now ending
 uint32_t g_fr_still_n = 0, g_fr_spot_n = 0, g_fr_move_n = 0, g_fr_glide_n = 0;   // testmotion: the engine's OWN step of a copy against its owner's speed (legs)
 double g_face_sum = 0; uint32_t g_face_n = 0, g_face_big = 0; float g_face_max = 0.f;
+double g_pface_sum = 0, g_pface_pup_sum = 0; uint32_t g_pface_n = 0, g_pface_big = 0, g_pface_180 = 0, g_pface_pup_n = 0, g_pface_writes = 0; float g_pface_max = 0.f;   // testmotion: facing as it goes into the picture (BotFrameDrawn)
 double g_dface_sum = 0; uint32_t g_dface_n = 0, g_dface_big = 0, g_dface_flick = 0;   // testmotion: the copy's facing AT THE PICTURE against the host's newest, and its turn since the last picture   // testmotion: how far the copy's facing was from the host's at each write
 // (v35), hits: the HOST's bots are the only bots that hurt anybody, and a joined player's hit on a bot is the host's to count.
 //  - a client's copy of a bot deals no damage (TakeHit hook, HitDropped); the host reports its bot's hit on a joined player to that player (HitPacket use 2),
@@ -734,6 +763,12 @@ std::atomic<uint32_t> g_hum_wake{0};   // native ports whose copy lies here whil
 // vtable +0x104, the admin give), and the copy's guns never run out (reserve -1, as the infinite-ammo power: the owner's PC counts the real ammo).
 // dev humarms=0 = the old way (control).
 bool g_cfg_humarms = true;
+// v60 point 12 : crouch / roll of a person on its AI-class copies (house rooms, seats 5-8). posesync=0 = v59 (nothing sent, nothing applied).
+int g_cfg_posesync = 0; int g_test_pose = 0;   // OFF in v60 (copies on house-room clients applied nothing, the testpose owner crashed at the next match): posesync=1 to test
+std::atomic<uint32_t> g_pose_ms[kIds], g_pose_word[kIds];   // receive: when + (flags | roll_seq << 8 | roll_kind << 16)
+uint8_t g_pose_rseq_done[kIds] = {}; uint32_t g_pose_roll_kind[kIds] = {}, g_pose_roll_ms[kIds] = {}, g_pose_try_ms[kIds] = {}; bool g_pose_mine[kIds] = {}; uint32_t g_pose_ctrl[kIds] = {}, g_pose_quiet[kIds] = {};
+uint32_t g_pose_tx = 0, g_pose_rx = 0, g_pose_cr_ok = 0, g_pose_cr_no = 0, g_pose_st_ok = 0, g_pose_st_no = 0, g_pose_roll_ask = 0, g_pose_roll_ok = 0, g_pose_roll_no = 0, g_pose_roll_late = 0;
+uint32_t g_pose_frames = 0, g_pose_match = 0, g_pose_own_cr = 0, g_pose_own_roll = 0;
 std::atomic<uint32_t> g_arm_lo[kIds] = {}, g_arm_hi[kIds] = {}, g_arm_ms[kIds] = {};   // net thread: what each person's own PC said it owns
 std::atomic<int> g_copy_give_slot{-1}, g_copy_give_type{-1};   // game thread: one give at a time for a copy (the state hook runs it)
 struct HitCtx { int vs = -1, as = -1; };   // the TakeHit that is running now (game thread; LogHit pushes, HitDone pops, DeathWatch empties it once a frame)
@@ -1126,7 +1161,7 @@ void SessionSeen(int slot, uint32_t sid) {
     std::lock_guard lock(g_lock);
     if (g_peer_sid[slot] && g_peer_sid[slot] != sid) {
         LOGR("net: slot %d restarted (session %08X -> %08X): queues reset", slot, g_peer_sid[slot], sid);
-        g_queues[slot].clear(); if (slot < kNativeHumans) g_play_n[slot] = 0; g_next_seqs[slot] = 0; g_remote_states[slot].seq = 0; g_remote_states[slot].hp = g_remote_states[slot].hp_max = 0.f;
+        g_queues[slot].clear(); for (CamAt& a : g_cam_ring[slot]) a = CamAt{}; if (slot < kNativeHumans) g_play_n[slot] = 0; g_next_seqs[slot] = 0; g_remote_states[slot].seq = 0; g_remote_states[slot].hp = g_remote_states[slot].hp_max = 0.f;
     }
     g_peer_sid[slot] = sid;
 }
@@ -1313,6 +1348,13 @@ void RecvLoop(int gen) {
             if (ap.slot < kMaxSlots && ap.slot != g_local && SrcOk(ap.slot, from)) { g_arm_lo[ap.slot] = ap.lo; g_arm_hi[ap.slot] = ap.hi; g_arm_ms[ap.slot] = Ms() | 1u; }
             continue;
         }
+        if (n == int(sizeof(PosePacket)) && reinterpret_cast<PosePacket*>(pb)->magic == kPoseMagic) {   // v60 point 12: a person's crouch / roll
+            PosePacket pp; std::memcpy(&pp, pb, sizeof(pp));
+            if (pp.slot < kMaxSlots && int(pp.slot) != g_local && SrcOk(pp.slot, from)) {
+                g_pose_word[pp.slot] = uint32_t(pp.flags) | uint32_t(pp.roll_seq) << 8 | uint32_t(pp.roll_kind) << 16; g_pose_ms[pp.slot] = Ms() | 1u; ++g_pose_rx;
+            }
+            continue;
+        }
         if (n == int(sizeof(KillPacket)) && reinterpret_cast<KillPacket*>(pb)->magic == kKillMagic) {
             KillPacket kp;
             std::memcpy(&kp, pb, sizeof(kp));
@@ -1405,6 +1447,8 @@ void RecvLoop(int gen) {
                 if (pk.slot < 4 && !OwnRec0()) g_queues[pk.slot].push_back(pk.samples[i]);   // slots >= 4 and everyone seen from a slot >= 4 are puppets: no pad replay
                 g_next_seqs[pk.slot] = seq + 1;
             }
+            if (pk.cam) g_cam_word_ms[pk.slot] = Ms() | 1u;
+            if (pk.cam) g_cam_ring[pk.slot][pk.seq & 63] = CamAt{pk.seq, pk.cam};
             g_queue_len = uint32_t(g_queues[pk.slot].size());
             if (!(g_test_unseen && pk.slot == g_host_slot)) g_seen[pk.slot] = true;   // (dev testunseen: the host is never marked heard on this PC)
         }
@@ -1445,6 +1489,7 @@ void Send(const input::Pad& p) {
     pk.echo_ms = g_echo;
     pk.slot = uint8_t(g_local);
     pk.sid = g_my_sid;
+    pk.cam = g_cfg_mouselook ? g_cam_own.load() : uint16_t(0);
     pk.count = uint8_t(g_local_seq < uint32_t(kRedundant) ? g_local_seq : kRedundant);
     std::memcpy(pk.samples, g_history + (kRedundant - pk.count), sizeof(Sample) * pk.count);
     Tx(&pk, sizeof(pk));
@@ -1947,8 +1992,8 @@ int g_adm_target = 255;   // menu: who the admin rows act on (255 = all)
 
 // ---- out-of-date check. One GET of the site's latest-release file per game start, on its own thread, nothing about the
 // player in the request, silent on any failure, never downloads anything. Off with update_check=0 or while no address is set. ----
-constexpr int kBuild = 58;                                  // release build number (the zip's vNN); make_zip_pi.sh checks the marker below against it
-const char kBuildMarker[] = "RDR-ONLINE-BUILD-58";
+constexpr int kBuild = 61;                                  // release build number (the zip's vNN); make_zip_pi.sh checks the marker below against it
+const char kBuildMarker[] = "RDR-ONLINE-BUILD-61";
 const char kUpdateUrlDefault[] = "";                        // set when the site has its address; until then only an ini update_url= turns the check on
 std::string g_upd_url = kUpdateUrlDefault;
 bool g_upd_on = true;
@@ -2113,7 +2158,7 @@ void DoInit() {
     auto dev_key = [](const std::string& k) {
         static const char* const kDev[] = {"bot", "duel", "duelbot", "duelconv", "stand", "testmount", "testdata", "testgod", "testslow", "testeye", "testdeadeye", "testmaxhp", "testammo", "testsweep",
             "deadeye_native", "dekill", "testmeter", "testcredit", "botlife", "botdrop", "testblast", "testhitch", "botfire", "bottarget", "hptest", "pktest", "testspawn", "testhang", "testslowload", "busyword", "oldhostrule", "testunseen", "ambush", "ambushdist", "ambushside", "simloss", "simlag", "simjitter", "autotest", "authority", "killfallback", "rematch_rebuild", "setpos", "setpos_thr",
-            "botauth", "botsmooth", "bothit", "testloco", "botvel", "botmove", "botframe", "botlegs", "botface", "watchpos", "pupauth", "humauth", "bighit", "hostend", "hummove", "g8target", "g8align", "g8tau", "humarms", "pupfire", "testmotion", "ammoscan", "probe", "coopprobe", "testcopydie", "testfall", "testnoaim", "moverguard", "crashmem", "wid_scattergun", "wid_repeater", "wid_dynamite", "actors9", "srvpark", "srvpark_d", "testgoto", "house", "srvidle"};
+            "botauth", "botsmooth", "bothit", "testloco", "botvel", "botmove", "botframe", "botlegs", "botface", "facerate", "watchpos", "pupauth", "humauth", "bighit", "hostend", "hummove", "g8target", "g8align", "g8tau", "humarms", "pupfire", "testmotion", "ammoscan", "probe", "coopprobe", "testcopydie", "testfall", "testnoaim", "moverguard", "crashmem", "wid_scattergun", "wid_repeater", "wid_dynamite", "actors9", "srvpark", "srvpark_d", "testgoto", "house", "srvidle", "mouselook", "turnlog", "posesync", "testpose"};
         for (const char* d : kDev) if (k == d) return true;
         return false;
     };
@@ -2180,6 +2225,8 @@ void DoInit() {
         else if (k == "botsmooth") { g_cfg_botsmooth = v != "0"; LOGR("test: botsmooth %d", int(g_cfg_botsmooth)); }
         else if (k == "bothit") { g_cfg_bothit = v != "0"; LOGR("test: bothit %d", int(g_cfg_bothit)); }
         else if (k == "pupauth") { g_cfg_pupauth = v != "0"; LOGR("test: pupauth %d", int(g_cfg_pupauth)); }
+        else if (k == "mouselook") { g_cfg_mouselook = v != "0"; LOGR("test: mouselook %d", int(g_cfg_mouselook)); }
+        else if (k == "turnlog") g_turnlog = v != "0";
         else if (k == "humauth") { g_cfg_humauth = v != "0"; LOGR("test: humauth %d", int(g_cfg_humauth)); }
         else if (k == "bighit") { g_cfg_bighit = v != "0"; LOGR("test: bighit %d", int(g_cfg_bighit)); }
         else if (k == "hostend") { g_cfg_hostend = v != "0"; LOGR("test: hostend %d", int(g_cfg_hostend)); }
@@ -2193,6 +2240,9 @@ void DoInit() {
         else if (k == "testloco") g_test_loco = v == "1";
         else if (k == "watchpos") { g_cfg_watchpos = v == "1"; LOGR("test: watchpos %d", int(g_cfg_watchpos)); }
         else if (k == "botface") { g_cfg_botface = std::atoi(v.c_str()); LOGR("test: botface %d", g_cfg_botface); }
+        else if (k == "posesync") { g_cfg_posesync = std::atoi(v.c_str()); LOGR("test: posesync %d", g_cfg_posesync); }
+        else if (k == "testpose") { g_test_pose = std::atoi(v.c_str()); LOGR("test: testpose %d (own crouch every 3 s, own roll every 5 s)", g_test_pose); }
+        else if (k == "facerate") { g_cfg_facerate = std::max(90, std::min(7200, std::atoi(v.c_str()))); LOGR("test: facerate %d degrees a second", g_cfg_facerate); }
         else if (k == "botlegs") { g_cfg_botlegs = std::atoi(v.c_str()); LOGR("test: botlegs %d", g_cfg_botlegs); }
         else if (k == "botframe") { g_cfg_botframe = std::atoi(v.c_str()); LOGR("test: botframe %d", g_cfg_botframe); }
         else if (k == "botmove") { g_cfg_botmove = std::atoi(v.c_str()); LOGR("test: botmove %d", g_cfg_botmove); }
@@ -2354,6 +2404,56 @@ bool CoopKeepOneView() { return g_coop_one; }
 int CoopSkip() { return g_coopskip; }
 
 namespace { void DeathWatch(int port); }
+bool MenuHasInput() { return g_menu_blocked || app::MenuOpen(); }
+// The view keeps still: a chat line is typed, a menu of ours has the input, or this is a dedicated server. FilterPad drops the counts meanwhile.
+bool LookHeld() { return g_typing || Ms() < g_chat_block_until || MenuHasInput() || (g_dedicated && g_host); }
+bool MouseLook() { return !g_enabled || g_cfg_mouselook; }
+int LookPort() { return g_enabled ? LocalPort() : input::LookPort(); }
+bool TurnLog() { return g_turnlog; }
+void SentTurn(float x) {
+    if (!g_enabled) return;
+    std::lock_guard lock(g_wire_lock);
+    g_wire_x = std::remainder(g_wire_x + x, kTau);   // the short way round ends at the same bearing
+}
+// `full` = radians my follow camera turns this frame for a stick the game's curve makes 1 of
+void OwnBearing(float bearing, float full) {
+    if (!g_enabled) return;
+    g_cam_own = CamPack(bearing);
+    if (std::isfinite(full)) { std::lock_guard lock(g_wire_lock); g_wire_full = std::fabs(full); }
+}
+// what the game's own curve makes of a right stick (read from its camera update, the same every frame): under 12000 the dead zone, from 32300 the fast turn.
+// Only these values are sent, so the turn the others' copy of me makes is known exactly.
+constexpr struct { int16_t stick; float turn; } kStickTurn[] = {{12000, 0.06747f}, {13000, 0.08781f}, {14000, 0.1091f}, {15000, 0.13144f}, {16000, 0.15493f}, {18000, 0.20589f}, {20000, 0.26329f},
+    {24000, 0.39545f}, {26000, 0.48561f}, {28000, 0.59815f}, {29000, 0.66693f}, {30000, 0.74799f}, {31000, 0.84669f}, {32000, 0.97289f}, {32767, 2.3f}};
+// The pad the others replay: my yaw as the right stick that makes it, the rest waits for the next frames. While I aim it waits too: the heading and the pitch
+// come from my STATE then, and a stick would turn the copy at the aim's own rate. A stick held on the controller goes first, unchanged.
+void WireTurn(input::Pad& p) {
+    std::lock_guard lock(g_wire_lock);
+    if (input::GetScreen() != input::Screen::Play) { g_wire_x = 0.f; return; }
+    if (input::Aiming()) return;
+    if (std::abs(int(p.rx)) >= 8000) return;
+    float full = g_wire_full > 0.0001f ? g_wire_full : 1.25f / 60.f, want = std::fabs(g_wire_x) / full;
+    for (size_t i = std::size(kStickTurn); i-- > 0;) if (kStickTurn[i].turn <= want) {
+        p.rx = g_wire_x < 0.f ? int16_t(-kStickTurn[i].stick) : kStickTurn[i].stick;
+        g_wire_x -= std::copysign(kStickTurn[i].turn * full, g_wire_x);
+        return;
+    }
+}
+// Somebody in this match replays my pad and does not name a camera: a build before this one. It takes my facing only while its copy of me stands 2 cm or more off
+// my STATE's place, and moves the copy only from 5 cm on: 3 cm lets it take every facing and moves nothing.
+bool OldPeer() {
+    if (OwnRec0()) return false;
+    for (int i = 0; i < kNativeHumans; i++) if (IsRemote(i) && !BotSlot(i) && g_last_rx_msv[i] && Ms() - g_last_rx_msv[i] < 1500 && (!g_cam_word_ms[i] || Ms() - g_cam_word_ms[i] > 5000)) return true;
+    return false;
+}
+// the bearing another player's camera ends this frame at; false = its owner names none (an older build, or its follow camera does not run)
+bool CopyBearing(int port, float* bearing) {
+    if (!g_enabled || !g_cfg_mouselook || port < 0 || port >= kNativeHumans || !IsRemote(port)) return false;
+    uint16_t c = g_cam_play[port].load();
+    if (!c || Ms() - g_last_rx_msv[port] > 1500) return false;
+    *bearing = CamUnpack(c);
+    return true;
+}
 void FilterPad(int port, input::Pad& p) {
     Init();
     if (!g_enabled && port > 0 && port < 4 && g_keep_conn[port]) p.connected = true;
@@ -2439,16 +2539,18 @@ void FilterPad(int port, input::Pad& p) {
                 g_gate_blocking = false;
             }
         }
-        // online, the mouse turns through the right stick so the peer sees the same turn (mouse.cpp skips it)
+        // the control run only: the mouse turns the local player through the right stick (mouse.cpp skips it)
         float mdx, mdy;
-        if (game_thread && input::GetScreen() == input::Screen::Play && input::TakeMouse(mdx, mdy)) {
+        if (!g_cfg_mouselook && game_thread && input::GetScreen() == input::Screen::Play && input::TakeMouse(mdx, mdy)) {
             auto clamp16 = [](float v) { return int16_t(v > 32767.f ? 32767 : v < -32767.f ? -32767 : v); };
             p.rx = clamp16(float(p.rx) + mdx * 700.f);
             p.ry = clamp16(float(p.ry) - mdy * 700.f);
         }
         if (game_thread && frame != sent_frame) {
             sent_frame = frame;
-            Send(p);
+            input::Pad out = p;
+            WireTurn(out);
+            Send(out);
             DeathWatch(port);
         }
     } else if (IsRemote(port)) {
@@ -2470,6 +2572,11 @@ void FilterPad(int port, input::Pad& p) {
                 auto add16 = [](int16_t a, int16_t b) { int v = int(a) + int(b); return int16_t(v > 32767 ? 32767 : v < -32767 ? -32767 : v); };
                 n.rx = add16(n.rx, d.rx);
                 n.ry = add16(n.ry, d.ry);
+            }
+            {   // the packet of a sample carries the bearing of the frame before it: the next sample's is this frame's
+                uint32_t seq = g_next_seqs[port] - uint32_t(g_queue.size()); uint16_t cam = 0;
+                for (uint32_t k : {1u, 0u, 2u}) if (const CamAt& a = g_cam_ring[port][(seq + k) & 63]; a.cam && a.seq == seq + k) { cam = a.cam; break; }
+                g_cam_play[port] = cam;
             }
             const Sample& s = g_queue.front();
             g_remote_pad.buttons = s.buttons;
@@ -3352,7 +3459,7 @@ void BotTick() {
             if (g_cfg_pupfire && g_cfg_pupauth) PupFireRx(s, a, rs);   // G9
             float cp[3]; std::memcpy(cp, kernel::HostPtr(a + 0x4C), 12);
             float dx = cp[0] - rs.m[9], dy = cp[1] - rs.m[10], dz = cp[2] - rs.m[11];
-            std::memcpy(kernel::HostPtr(a + 0x28), rs.m, 36);
+            if (!(g_cfg_botface > 0 && g_cfg_botsmooth && g_cfg_botvel >= 2)) std::memcpy(kernel::HostPtr(a + 0x28), rs.m, 36);   // with botface the facing is turned every frame (BotSmooth -> FaceTgt -> FaceWrite)
             static uint32_t pup_snap[kIds] = {};   // with botsmooth BotSmooth() sets the position every frame
             if (!g_cfg_botsmooth && dx * dx + dy * dy + dz * dz > 0.3f * 0.3f && Ms() - pup_snap[s] >= 100) { pup_snap[s] = Ms(); std::memcpy(g_tp[s].pos, rs.m + 9, 12); g_tp[s].ctrl = a; }
             uint32_t hc = kernel::R32(a + 0x18);
@@ -3467,8 +3574,9 @@ void BotTick() {
             applied++; worst = std::max(worst, std::sqrt(dx * dx + dy * dy + dz * dz));
             if (g_test_motion) { const float* R = &kernel::G<float>(a + 0x28); float d = R[6] * e.m[6] + R[7] * e.m[7] + R[8] * e.m[8];
                 if (std::isfinite(d)) { float ang = std::acos(std::max(-1.f, std::min(1.f, d))) * 57.29578f; g_face_sum += ang; g_face_n++; g_face_big += ang > 20.f; g_face_max = std::max(g_face_max, ang); } }
-            if (g_cfg_botface > 0 && g_cfg_botsmooth && g_cfg_botvel >= 2) { FaceTgt& ft = g_face_tgt[e.slot]; if (ft.act != a) ft.last = 0; ft.act = a; ft.ms = Ms() | 1u; std::memcpy(ft.r, e.m, 36); }   // turned every frame in VelSet
-            else std::memcpy(kernel::HostPtr(a + 0x28), e.m, 36);
+            { bool turn = g_cfg_botface > 0 && g_cfg_botsmooth && g_cfg_botvel >= 2;
+              if (turn || g_test_motion) { FaceTgt& ft = g_face_tgt[e.slot]; if (ft.act != a) ft.last = 0; ft.act = a; ft.ms = Ms() | 1u; std::memcpy(ft.r, e.m, 36); }   // turned every frame in VelSet / FaceWrite (testmotion: also the measure's target)
+              if (!turn) std::memcpy(kernel::HostPtr(a + 0x28), e.m, 36); }
             static uint32_t bot_snap[kIds] = {};
             if (!g_cfg_botsmooth && dx * dx + dy * dy + dz * dz > 0.3f * 0.3f && Ms() - bot_snap[e.slot] >= 100) {   // with botsmooth the position is BotSmooth()'s, every frame
                 bot_snap[e.slot] = Ms();
@@ -3561,6 +3669,7 @@ void Tick() {
 }  // namespace watchpos
 void BotSmooth() {
     g_fr_mask = g_fr_seen = g_fr_watch = 0;   // G11: this call's slots (a call that returns early follows nobody)
+    g_face_follow = 0;
     if (g_cfg_watchpos) watchpos::Tick();
     if (!g_enabled || (!g_bot_mask && !g_pup_mask) || input::GetScreen() != input::Screen::Play) { LegsSweep(true); return; }   // nobody is followed
     LegsSweep(false);   // a body whose legs were not given a speed for 200 ms has its own back (the net under LegsOff below)
@@ -3588,6 +3697,8 @@ void BotSmooth() {
             if (!rms || now - rms > 1500) { cp[s] = puppet::Copy{}; LegsOff(a); g_leg_act[s] = 0; continue; }
             in.owner_alive = !(rs.hp_max > 0.f && rs.hp <= 0.01f); in.have_snap = true; in.seq = rs.seq; in.arr = rms; std::memcpy(&in.t16, &rs.pad_[1], 2); std::memcpy(in.snap_pos, rs.m + 9, 12);
             std::memcpy(hostf, rs.m + 6, 12); have_hf = true;
+            if (((g_cfg_botface > 0 && g_cfg_botsmooth && g_cfg_botvel >= 2) || g_test_motion) && in.owner_alive) {   // a person's copy turns to its owner's facing like a bot copy (the STATE comes every frame)
+                FaceTgt& ft = g_face_tgt[s]; if (ft.act != a) ft.last = 0; ft.act = a; ft.ms = rms | 1u; std::memcpy(ft.r, rs.m, 36); }
         } else {
             if (!rx_ms || now - rx_ms > 1000) { cp[s] = puppet::Copy{}; LegsOff(a); g_leg_act[s] = 0; continue; }
             const BotEntry* e = nullptr;
@@ -3652,6 +3763,7 @@ void BotSmooth() {
             float tg[3], v = 0.f;
             bool follow = in.smooth && !in.here_dead && in.owner_alive && !puppet::Later(cp[s].settle_until, now) && puppet::At(cp[s].ip, now, tg, &v);
             if (follow) {
+                g_face_follow |= 1u << s;
                 uint32_t dtm = now - ptg_ms[s];
                 if (ptg_act[s] == a && dtm > 0 && dtm < 100 && puppet::Dist(tg, ptg[s]) < 1.f) {
                     float vx = (tg[0] - ptg[s][0]) * 1000.f / float(dtm), vz = (tg[2] - ptg[s][2]) * 1000.f / float(dtm), m = std::sqrt(vx * vx + vz * vz);
@@ -3813,6 +3925,7 @@ void DeathWatch(int port) {
 }  // namespace
 uint32_t CoopPlayer() { return g_ctrl[0]; }
 
+static void PoseSend(uint32_t player);   // v60 point 12 (defined beside TakePoseCmd)
 void OnPlayerLook(uint32_t player) {
     uint32_t pad = kernel::R32(player + kPlayerPad);
     if (!pad) return;
@@ -4084,6 +4197,7 @@ void OnPlayerLook(uint32_t player) {
             last_hp = st.hp;
         }
         g_last_local_state = st;
+        if (g_cfg_mouselook && OldPeer()) st.m[10] += 0.03f;
         Tx(&st, sizeof(st));
         if (g_cfg_humarms && g_local < kNativeHumans && !g_puppet) {   // G6: what I own, for my copies on the other PCs
             static uint32_t arm_ms = 0, arm_seq = 0; static uint64_t arm_last = ~0ull;
@@ -4094,6 +4208,7 @@ void OnPlayerLook(uint32_t player) {
                 Tx(&ap, sizeof(ap));
             }
         }
+        if (g_cfg_posesync > 0 && !g_puppet && g_local >= 0 && g_local < kMaxSlots && input::GetScreen() == input::Screen::Play) PoseSend(player);
         return;
     }
     if (!IsRemote(port)) return;
@@ -4260,6 +4375,14 @@ void OnPlayerLook(uint32_t player) {
             jl_ms = now; frames = moving = jumps = mjumps = backs = sets = moves = worst_dt = 0; worst = worst_m = 0.f;
         }
     }
+    // the owner's facing, also while the copy stands on its owner: a mouse turn is not in the replayed stick
+    auto face = [&] {
+        std::memcpy(kernel::HostPtr(player + kXform), st.m, 9 * sizeof(float));
+        std::memcpy(kernel::HostPtr(player + kBodyHeading), st.heading, sizeof(st.heading));
+        // look_heading is left alone: the field is a pointer to the heading the aim turns (mouse.cpp TurnableHeading), and the owner's address means nothing here
+        if (g_cfg_humauth) { G<float>(player + kLookYaw) = st.look_yaw; G<float>(player + kLookPitch) = st.look_pitch; }   // G2: the owner's aim up / down (sent since v1, never applied: the copy's vertical aim came from the replayed stick only)
+    };
+    if (g_sync && dist < 0.02f && g_cfg_mouselook) face();
     if (!g_sync || dist < 0.02f) return;
     // a big error snaps, a small one closes a third each frame
     float k = dist > 3.0f ? 1.0f : 0.35f;
@@ -4371,11 +4494,7 @@ void OnPlayerLook(uint32_t player) {
                 for (uint32_t o : kMoverPos) G<float>(mover + o + 4 * i) += add[i];
         }
     }
-    // facing: the owner's rows and headings
-    std::memcpy(kernel::HostPtr(player + kXform), st.m, 9 * sizeof(float));
-    std::memcpy(kernel::HostPtr(player + kBodyHeading), st.heading, sizeof(st.heading));
-    G<float>(player + kLookHeading) = st.look_heading;
-    if (g_cfg_humauth) { G<float>(player + kLookYaw) = st.look_yaw; G<float>(player + kLookPitch) = st.look_pitch; }   // G2: the owner's aim up / down (sent since v1, never applied: the copy's vertical aim came from the replayed stick only)
+    face();
 }
 }  // namespace net
 
@@ -4885,6 +5004,100 @@ int MaxSlots() { return kMaxSlots; }
 int RuleTeams() { return g_rule_teams; }
 const char* CharacterCode(int slot) { int i = slot == g_local ? g_cfg_char : (slot >= 0 && slot < kMaxSlots ? g_peer_char[slot] : -1); return i >= 0 && i < NumChars() && !CharOff(i) ? CharCode(i) : nullptr; }
 int TakeGiveWeapon() { return g_give_weapon.exchange(-1); }
+// v60 point 12 : crouched = byte [ctrl+0xDB] (set only by Crouch 0x8FE10 / Stand 0x8FF10, thiscall ctrl, no args);
+// rolling = the creature's roll slot [[actor+0x90]+0x64] is running (+8 != 1), its mode at +0x1A0 (9..16), started by 0x2242A0(mover, mode) (thiscall, ret 4);
+// a dive: mover [actor+0x78] +0x28 set, kind at +0x2C (0x224B50(mover, kind)). actor = [ctrl+0xC].
+static bool hp_alive(uint32_t c) { uint32_t hc = kernel::R32(c + 0x18); return InG(hc) && hc < 0x87FFFF00u && kernel::G<float>(hc + 0x10) > 0.01f; }
+static void PoseRead(uint32_t c, uint8_t* crouch, uint32_t* roll_mode, uint32_t* dive_kind) {
+    *crouch = 0; *roll_mode = 0; *dive_kind = 0;
+    if (!InG(c)) return;
+    *crouch = kernel::G<uint8_t>(c + 0xDB) ? 1 : 0;
+    uint32_t act = kernel::R32(c + 0xC); if (!InG(act)) return;
+    uint32_t sm = kernel::R32(act + 0x90);
+    if (InG(sm) && !kernel::G<uint8_t>(sm + 0x7C)) { uint32_t rs = kernel::R32(sm + 0x64); if (InG(rs) && kernel::R32(rs + 8) != 1) { uint32_t m = kernel::R32(rs + 0x1A0); *roll_mode = m >= 9 && m <= 16 ? m : 0; } }
+    uint32_t mv = kernel::R32(act + 0x78);
+    if (InG(mv) && kernel::R32(mv + 0x28)) { uint32_t k = kernel::R32(mv + 0x2C); *dive_kind = k >= 1 && k <= 8 ? k : 0; }
+}
+static void PoseSend(uint32_t player) {
+    static uint32_t last_ms = 0, rep_ms = 0, seq = 0; static int reps = 0; static uint8_t last_flags = 0xFF, rseq = 0, rkind = 0; static uint32_t was_roll = 0, was_dive = 0;
+    uint8_t cr; uint32_t rm, dk; PoseRead(player, &cr, &rm, &dk);
+    bool ev = false;
+    if (rm && !was_roll) { rkind = uint8_t(rm); ++rseq; ev = true; ++g_pose_own_roll; }
+    else if (dk && !was_dive && !rm) { rkind = uint8_t(0x80 | dk); ++rseq; ev = true; ++g_pose_own_roll; }
+    was_roll = rm; was_dive = dk;
+    if (cr != last_flags && last_flags != 0xFF && cr) ++g_pose_own_cr;
+    if (cr != last_flags || ev) { reps = 3; last_flags = cr; }
+    uint32_t now = Ms();
+    if (!(reps > 0 && now - rep_ms >= 50) && now - last_ms < 1000) return;
+    if (reps > 0) { --reps; rep_ms = now; }
+    last_ms = now;
+    PosePacket pp{}; pp.magic = kPoseMagic; pp.slot = uint8_t(g_local); pp.flags = cr; pp.roll_seq = rseq; pp.roll_kind = rkind; pp.seq = ++seq;
+    Tx(&pp, sizeof(pp)); ++g_pose_tx;
+    if (ev) { static int n = 0; if (n++ < 60) LOGR("pose: my %s kind %u sent (#%u)", rkind & 0x80 ? "dive" : "roll", unsigned(rkind & 0x7F), unsigned(rseq)); }
+}
+// state hook, once a frame: one engine call for crouch / stand / roll of a copy (or the rig's own test move), *tag goes back to PoseDone with the result
+bool TakePoseCmd(uint32_t* ecx, uint32_t* fn, int32_t* arg, int* tag) {
+    if (g_cfg_posesync <= 0 || !g_enabled || g_puppet || input::GetScreen() != input::Screen::Play) return false;
+    uint32_t now = Ms();
+    {   static uint32_t lg = 0;
+        if (now - lg > 10000) { lg = now;
+            if (g_pose_tx || g_pose_rx) LOGR("pose: sent %u (own crouches %u, rolls %u), got %u; copies: crouch matches %u of %u frames (%.1f %%), crouch calls ok %u refused %u, stand ok %u refused %u, rolls asked %u started %u refused %u late %u",
+                g_pose_tx, g_pose_own_cr, g_pose_own_roll, g_pose_rx, g_pose_match, g_pose_frames, g_pose_frames ? 100.0 * g_pose_match / g_pose_frames : 0.0, g_pose_cr_ok, g_pose_cr_no, g_pose_st_ok, g_pose_st_no, g_pose_roll_ask, g_pose_roll_ok, g_pose_roll_no, g_pose_roll_late); } }
+    if (g_test_pose > 0) {   // rig: my own player crouches / stands every 3 s and rolls every 5 s (the owner side then sees and sends it like a person's own move)
+        static uint32_t tc = 0, tr = 0, tme = 0; static int mi = 0; uint32_t me = LocalController();
+        if (me != tme) { tme = me; tc = now; tr = now; }   // a new match / life: 3 s before the first test move (a Crouch in the new level's first frame crashed)
+        if (InG(me) && hp_alive(me) && now - tc > 0) {
+            if (!tc) tc = now; if (!tr) tr = now + 1500;
+            if (now - tc > 3000) { tc = now; *ecx = me; *fn = kernel::G<uint8_t>(me + 0xDB) ? 0x8FF10u : 0x8FE10u; *arg = -1; *tag = 100; return true; }
+            uint32_t act = kernel::R32(me + 0xC), mv = InG(act) ? kernel::R32(act + 0x78) : 0;
+            if (InG(mv) && int32_t(now - tr) > 5000) { static const int32_t km[4] = {0xA, 0xB, 0xC, 0xF}; tr = now; *ecx = mv; *fn = 0x2242A0u; *arg = km[mi++ & 3]; *tag = 101; return true; }
+        }
+    }
+    int pick = -1; int op = 0;
+    for (int s = 0; s < kMaxSlots; s++) {
+        // the AI-class copies of people: seats 5-8 puppets, and in a house room every other person (native seat, AI class 0x3D9C30); never bots, never player-class copies
+        if (s == g_local || !(PupSlot(s) || !BotSlot(s))) continue;   // only people send pose packets (freshness below), so a slot with none is skipped
+        uint32_t c = CtrlOfSlot(s);
+        uint32_t pm = g_pose_ms[s].load();
+        if (!InG(c) || kernel::R32(c) != 0x3D9C30u || !pm || now - pm > 1500 || !hp_alive(c)) { g_pose_mine[s] = false; continue; }
+        uint32_t w = g_pose_word[s].load(); uint8_t want = w & 1u, rq = uint8_t(w >> 8); uint32_t rk = (w >> 16) & 0xFFu;
+        if (c != g_pose_ctrl[s]) { g_pose_ctrl[s] = c; g_pose_quiet[s] = now + 3000; g_pose_rseq_done[s] = rq; g_pose_roll_ms[s] = 0; }   // a new copy (match / life): 3 s quiet, no old roll
+        if (int32_t(now - g_pose_quiet[s]) < 0) continue;
+        uint8_t have = kernel::G<uint8_t>(c + 0xDB) ? 1 : 0;
+        ++g_pose_frames; if (have == want) ++g_pose_match;
+        if (rq != g_pose_rseq_done[s]) { g_pose_rseq_done[s] = rq; if (rk) { g_pose_roll_kind[s] = rk; g_pose_roll_ms[s] = now | 1u; ++g_pose_roll_ask; } }
+        if (pick >= 0) continue;
+        if (g_pose_roll_ms[s]) {
+            if (now - g_pose_roll_ms[s] > 400) { g_pose_roll_ms[s] = 0; ++g_pose_roll_late; }
+            else { pick = s; op = 3; continue; }
+        }
+        if (have != want && now - g_pose_try_ms[s] > 150) { pick = s; op = want ? 1 : 2; }
+    }
+    if (pick < 0) return false;
+    uint32_t c = CtrlOfSlot(pick);
+    g_pose_try_ms[pick] = now;
+    if (op == 1) { *ecx = c; *fn = 0x8FE10u; *arg = -1; }
+    else if (op == 2) { *ecx = c; *fn = 0x8FF10u; *arg = -1; }
+    else {
+        uint32_t act = kernel::R32(c + 0xC), mv = InG(act) ? kernel::R32(act + 0x78) : 0;
+        if (!InG(mv)) { g_pose_roll_ms[pick] = 0; ++g_pose_roll_no; return false; }
+        uint32_t k = g_pose_roll_kind[pick];
+        *ecx = mv; if (k & 0x80u) { *fn = 0x224B50u; *arg = int32_t(k & 0x7Fu); } else { *fn = 0x2242A0u; *arg = int32_t(k); }
+    }
+    *tag = pick * 4 + op;
+    return true;
+}
+void PoseDone(int tag, uint32_t eax) {
+    bool ok = (eax & 0xFFu) != 0;
+    if (tag >= 100) { static int n = 0; if (n++ < 40) LOGR("pose test: my own %s returned %u", tag == 100 ? "crouch/stand" : "roll", unsigned(eax & 0xFFu)); return; }
+    int s = tag / 4, op = tag % 4; if (s < 0 || s >= kMaxSlots) return;
+    static int n = 0;
+    uint32_t pc = CtrlOfSlot(s);
+    if (op == 1) { ok = InG(pc) && kernel::G<uint8_t>(pc + 0xDB); ok ? ++g_pose_cr_ok : ++g_pose_cr_no; g_pose_mine[s] = ok; if (n++ < 60) LOGR("pose: copy %d crouch %s", s, ok ? "ok" : "refused"); }
+    else if (op == 2) { ok = InG(pc) && !kernel::G<uint8_t>(pc + 0xDB); ok ? ++g_pose_st_ok : ++g_pose_st_no; if (n++ < 60) LOGR("pose: copy %d stand %s", s, ok ? "ok" : "refused"); }
+    else if (op == 3) { if (g_pose_roll_kind[s] & 0x80u) { g_pose_roll_ms[s] = 0; ok ? ++g_pose_roll_ok : ++g_pose_roll_no; if (n++ < 60) LOGR("pose: copy %d dive kind %u returned %u", s, unsigned(g_pose_roll_kind[s] & 0x7Fu), unsigned(eax & 0xFFu)); return; }
+        if (ok) { g_pose_roll_ms[s] = 0; ++g_pose_roll_ok; if (n++ < 60) LOGR("pose: copy %d %s kind %u started", s, g_pose_roll_kind[s] & 0x80u ? "dive" : "roll", unsigned(g_pose_roll_kind[s] & 0x7Fu)); } }
+}
 bool TakeCopyGive(uint32_t* ctrl, int* type) {   // G6, state hook: the next weapon a copy of a seat 1-4 person gets because its owner owns it
     int s = g_copy_give_slot.exchange(-1), t = g_copy_give_type.exchange(-1);
     if (s < 0 || s >= kNativeHumans || t < 0 || !IsRemote(s)) return false;
@@ -4925,13 +5138,10 @@ struct LegBody { uint32_t a = 0, M = 0, ms = 0; };
 LegBody g_legs[16]; std::atomic<uint32_t> g_legs_sets{0}, g_legs_off{0};
 void LegsOffBody(LegBody& L);
 static const uint32_t kBodyVel[] = {0xE4, 0xF0, 0xFC, 0x154};   // rig 12/05 (loco_probe): on the host a running bot holds its velocity in these four vectors; the engine's reset zeroes them
-void VelSet(uint32_t a, const float vel[3]) {
-    if (g_cfg_botvel < 2) return;
-    uint32_t parts = kernel::R32(a + 0xC); if (!InG(parts)) return;
-    uint32_t M = kernel::R32(parts + 0x10); if (!InG(M) || !InG(M + 0x300) || kernel::R32(M + 0x34) != a + 0x28) return;
-    for (uint32_t o : kBodyVel) { float* v = &kernel::G<float>(M + o); v[0] = vel[0]; v[2] = vel[2]; }
-    g_vel_sets++;
-    if (g_cfg_botface > 0) {   // the facing, before the legs (they are measured along it)
+// / one step of a followed copy's turn toward its owner's newest facing, in the BODY's matrix B+0x68 (BodyStep copies it over the creature's at
+// the start of every step) and the creature's own rows, at most kFaceRate a second; the copy's own turn speed B+0x10C is zeroed. M = its body (checked by the caller).
+void FaceWrite(uint32_t a, uint32_t M) {
+    {
         FaceTgt* ft = nullptr; uint32_t now = Ms();
         for (auto& t : g_face_tgt) if (t.act == a && t.ms && now - t.ms < 500) { ft = &t; break; }
         if (ft && InG(M + 0x110)) {
@@ -4939,7 +5149,7 @@ void VelSet(uint32_t a, const float vel[3]) {
             bool fin = true; for (int k = 0; k < 9; k++) if (!std::isfinite(B[k]) || !std::isfinite(T[k])) fin = false;
             float bl = std::sqrt(B[6] * B[6] + B[8] * B[8]), tl = std::sqrt(T[6] * T[6] + T[8] * T[8]);
             if (fin && bl > 0.1f && tl > 0.1f) {
-                const float kFaceRate = 9.42f;   // 540 degrees a second
+                const float kFaceRate = float(g_cfg_facerate) * 0.0174533f;   // radians a second (540 degrees: 1080)
                 uint32_t dms = ft->last ? now - ft->last : 1000; ft->last = now;
                 float step = kFaceRate * 0.001f * float(std::min<uint32_t>(dms, 100));
                 float dot = (B[6] * T[6] + B[8] * T[8]) / (bl * tl), crs = (B[6] * T[8] - B[8] * T[6]) / (bl * tl);
@@ -4955,6 +5165,14 @@ void VelSet(uint32_t a, const float vel[3]) {
             }
         }
     }
+}
+void VelSet(uint32_t a, const float vel[3]) {
+    if (g_cfg_botvel < 2) return;
+    uint32_t parts = kernel::R32(a + 0xC); if (!InG(parts)) return;
+    uint32_t M = kernel::R32(parts + 0x10); if (!InG(M) || !InG(M + 0x300) || kernel::R32(M + 0x34) != a + 0x28) return;
+    for (uint32_t o : kBodyVel) { float* v = &kernel::G<float>(M + o); v[0] = vel[0]; v[2] = vel[2]; }
+    g_vel_sets++;
+    if (g_cfg_botface > 0) FaceWrite(a, M);   // the facing, before the legs (they are measured along it)
     if (g_cfg_botlegs > 0) {   // the legs. BodyStep: E4 = -DC x (matrix row +0x18) + E0 x (matrix row +0), matrix = [B+0x34] = the creature's (checked above)
         const float* R = &kernel::G<float>(a + 0x28);
         float f = vel[0] * R[6] + vel[2] * R[8], r = vel[0] * R[0] + vel[2] * R[2];
@@ -5035,6 +5253,17 @@ void BotFrameDrawn() {
         FrDrawn& dw = g_fr_drawn[s];
         uint32_t a = g_bot_act[s];
         if (!((g_fr_seen >> s) & 1) || !InG(a)) { dw.act = 0; continue; }
+        if (((g_face_follow >> s) & 1) && g_cfg_botface > 0 && g_cfg_botvel >= 2) {   // the facing once more right before the picture (whatever the copy's own AI turned in this frame's body step)
+            uint32_t parts = kernel::R32(a + 0xC), M = InG(parts) ? kernel::R32(parts + 0x10) : 0u;
+            if (InG(M) && InG(M + 0x300) && kernel::R32(M + 0x34) == a + 0x28) { FaceWrite(a, M); g_pface_writes++; }
+        }
+        if (g_test_motion && ((g_face_follow >> s) & 1)) {   // testmotion: the copy's facing as it goes into the picture (after every write of ours) against its owner's newest
+            const FaceTgt& ft = g_face_tgt[s]; const float* f = &kernel::G<float>(a + 0x28 + 0x18);
+            if (ft.act == a && ft.ms && Ms() - ft.ms < 500) {
+                float d = f[0] * ft.r[6] + f[1] * ft.r[7] + f[2] * ft.r[8];
+                if (std::isfinite(d)) { float ang = std::acos(std::max(-1.f, std::min(1.f, d))) * 57.29578f; g_pface_sum += ang; g_pface_n++; g_pface_big += ang > 20.f; g_pface_180 += ang > 90.f; g_pface_max = std::max(g_pface_max, ang); if (PupSlot(s)) { g_pface_pup_sum += ang; g_pface_pup_n++; } }
+            }
+        }
         std::memcpy(dw.p, kernel::HostPtr(a + 0x4C), 12);
         dw.act = (std::isfinite(dw.p[0]) && std::isfinite(dw.p[1]) && std::isfinite(dw.p[2])) ? a : 0u; dw.frame = g_fr_frame;
     }
@@ -5076,6 +5305,9 @@ void DrawnWatch() {
                          g_fr_eng_n ? g_fr_eng_sum / g_fr_eng_n : 0.0, double(g_fr_eng_max), g_fr_eng_n, double(body_off), g_cfg_botlegs, g_fr_spot_n, g_fr_still_n, g_fr_glide_n, g_fr_move_n);
         if (log_ms && g_face_n) LOGR("bots: facing: %u write(s) of the host's facing into a copy, the copy was %.1f degrees off on average, %u over 20 degrees, worst %.0f", g_face_n, g_face_sum / g_face_n, g_face_big, double(g_face_max));
         if (log_ms && g_dface_n) LOGR("bots: facing at the picture: %u copy-frame(s), %.1f degrees off the host's newest facing on average, %u over 20 degrees, %u turn(s) of over 15 degrees between two pictures (D106, botface %d: %u time(s) the owner's facing was reached, %u step(s) of a turn)", g_dface_n, g_dface_sum / g_dface_n, g_dface_big, g_dface_flick, g_cfg_botface, g_face_sets.exchange(0), g_face_steps.exchange(0));
+        if (log_ms && (g_pface_n || g_pface_writes)) LOGR("bots: facing into the picture (botface %d, facerate %d): %u copy-frame(s), %.1f degrees off the owner's newest facing on average, %u over 20 degrees, %u over 90, worst %.0f; people's copies %u frame(s) %.1f degrees; %u pre-render facing write(s)",
+                                                          g_cfg_botface, g_cfg_facerate, g_pface_n, g_pface_n ? g_pface_sum / g_pface_n : 0.0, g_pface_big, g_pface_180, double(g_pface_max), g_pface_pup_n, g_pface_pup_n ? g_pface_pup_sum / g_pface_pup_n : 0.0, g_pface_writes);
+        g_pface_sum = g_pface_pup_sum = 0; g_pface_n = g_pface_big = g_pface_180 = g_pface_pup_n = g_pface_writes = 0; g_pface_max = 0.f;
         g_dface_sum = 0; g_dface_n = g_dface_big = g_dface_flick = 0;
         g_face_sum = 0; g_face_n = g_face_big = 0; g_face_max = 0.f; g_fr_still_n = g_fr_spot_n = g_fr_move_n = g_fr_glide_n = 0;
         log_ms = now; n = jumps = big = 0; worst = 0.f; body_off = 0.f; g_fr_eng_sum = 0; g_fr_eng_n = 0; g_fr_eng_max = 0.f;
