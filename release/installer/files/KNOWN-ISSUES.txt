@@ -1,0 +1,67 @@
+RDR ONLINE - KNOWN ISSUES (honest list; this is a fan-made prototype)
+======================================================================
+NOT TESTED YET
+  - 8 real people on 8 PCs in one room. Tested: 8 real game clients in one room, all running on ONE test PC (join, play, leave, quit,
+    new match, rejoin, host leaves), and 4 clients + 4 bots on a bad connection (8 % packet loss, 120 ms).
+  - Play over the internet between two homes with this exact version (needs the host's router to open UDP 27050, by UPnP or by hand).
+  - How smooth bots and other players look over wifi between two machines. The bot fix in this build (deaths, smoothed movement) is
+    measured on one test PC with a simulated slow link; it has not been watched yet on a real second machine.
+  - On a PC that stutters (uneven frames) bots and far players twitched by a step now and then. v50 puts them in place before each
+    picture is drawn. In the test (a test PC made to stutter) the twitch is gone at small hitches. At the worst test (a 0.15 s freeze
+    again and again) the small steps are gone too, but in a 2-minute run a bot was put back in place 4 times when it got over 3 m off.
+    It has not been watched on a real slow machine yet: say so if you still see it.
+  - A player who keeps running into a wall, a corner or another player can settle back by a few centimetres on other players'
+    screens (seen with four test players bunched up; players running freely move smoothly).
+  - On a joined player's screen, bots and players in seats 5-8 are shown about 0.1 s behind the host. A hit on a bot on
+    your screen is sent to the host and counted there. A bot on your screen fires when the host's bot fires and at the same
+    target, but each PC rolls its own bullet spread: the damage you take is the host's, so a shot that seems to miss can still
+    hurt, and the other way round.
+  - Right after a bot respawns, your screen shows it at its own spawn point for about half a second, then it is put where it
+    really is on the host. This is one jump per respawn, on purpose. Between respawns bots move without jumps.
+  - On a 24/7 server (such as the Saloon) the other people and the bots on your screen are copies that still run some of the
+    game's own computer-player habits: they can hold or wind up a fire bottle, cheer over a body, or pose, when their real player
+    did not. Their crouch and roll are not shown, and the gun they hold may not be the one their player holds. Where they are,
+    which way they face (v60), their shots and their health are their player's.
+  - This build does not play with older builds: everybody in a room needs v49 or newer (v49 to v56 play together).
+  - Two people fighting each other (hits, falls, getting up, match end by the host) is measured with two and three games on one
+    test PC; it has not been watched yet between two real machines.
+  - How smooth other players (not bots) look in a room a friend hosts. This build moves them a new way (no more small steps in
+    the test: two games on one test PC, both players running for 2.5 minutes); it has not been watched between two real machines.
+
+LIMITS BY DESIGN
+  - Mr. Black is not playable in this release (his Coffin Gun crashed the game). He comes back once that crash is fixed.
+  - A 24/7 server (HOW-TO-RUN-A-SERVER.txt) is a full copy of the game running in a window on somebody's PC, not a small program.
+    It is not a player: 8 seats, all fighters, no cowboy and no scoreboard line of its own. Its join code stays the same as long as
+    the server PC's home address, its address in the house and the port stay the same (ask your router to always give that PC the same address).
+    Tested with 2 players and 2 servers on one test PC; not tested over the internet and not for days at a stretch.
+  - On a 24/7 server your PC shows every other player the way it shows players in seats 5-8 of a friend's room (a computer-driven
+    stand-in that follows its owner), also in seats 1-4. In a room a friend hosts, seats 1-4 are shown the old way.
+  - The "newer release is out" line on the ONLINE menu only works once the project has a web address. This build has none built in,
+    so it checks nothing and sends nothing.
+  - The room lives on the host's PC. If the host leaves or quits, the match ends for everybody and each player is back at the ONLINE menu.
+  - Joining while a match runs: the 4th player and seats 5-8 wait in the lobby and come in at the next map.
+  - Teams are by seat (seats alternate RED / BLUE). You cannot pick your team yet, and there is no auto-balance.
+  - No slow motion online. Dead Eye special moves work, the world keeps full speed.
+  - Every PC is capped at 60 fps while online.
+  - Game traffic and chat are not encrypted. Friends who join can see the host's IP address.
+
+KNOWN BUGS
+  - A hit you land on a bot is reported to the host by your game, and the host believes the number. Among friends that is fine; on a
+    server open to strangers a tampered game could claim hits it never made. Keep that in mind before you open a server to the public.
+  - A shot that lands on your screen does not always count. Each player's own PC decides whether that player was hit, and the two
+    PCs can see a moving target a step apart. It is the same for everybody, bots included.
+  - On a bad connection another player can go down on your screen while still alive on their own. They stay down on your screen until
+    their next respawn, and can still shoot. Seen in a forced test; how often it happens in real play is not measured yet.
+  - Rare crash, guarded in two places but its cause is not found: with a human player in seats 5 to 8 the game could crash in its own aiming code
+    after that player dropped out. Both known spots are fenced off; a third one is not. If it happens: start the game again and REJOIN.
+  - On a bad connection a kill can still be missing from the kill feed now and then; the scoreboard numbers correct themselves.
+  - When a player leaves in mid-match the map restarts once (about 4 seconds) so a bot can take the seat. Not yet seen by a real
+    group of players; refill=0 in the host's rdr-online.ini keeps the old way (the seat stays empty until the next map).
+  - Fire bottles thrown by a joined player at bots: read in the code to work like dynamite, not yet tried in a game.
+  - Speed x2 admin cheat is not offered (it made the player slower).
+  - On a 24/7 server with nobody in the room the bots can stop fighting in the middle of a match (seen once, after 2 h 45 min of
+    bot matches; why is not known). Since v52 the server ends such a match by itself after 5 minutes with no kill and loads the
+    next map, so the room does not sit there for good. The room takes players the whole time.
+  - On a 24/7 server the ping shown is not the ping to the server: alone on it you read 0 ms, with others the number is to another player.
+  - If a leave or quit ever gets stuck the game closes itself (after 5 to 60 seconds, depending on where it stuck) instead of freezing.
+    Start it again; please send logs\rdr.log. This safety net is tested on every build by making the game hang on purpose.

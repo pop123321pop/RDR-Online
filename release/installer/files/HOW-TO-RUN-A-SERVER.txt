@@ -1,0 +1,59 @@
+RDR ONLINE - RUN YOUR OWN 24/7 SERVER
+=====================================
+A server is a normal copy of the game that hosts by itself: it opens a room, fills it with bots, starts the match and
+plays match after match with nobody sitting at it. Anybody who joins always finds a fight going on.
+You do not need this to play with friends (HOST GAME does that). This is for a room that is always up.
+
+WHAT YOU NEED
+  - A Windows PC that can stay on, with the game installed and RDR Online working (run the RDR Online installer first).
+  - The server is the real game in a window. It needs a graphics card like any copy of the game; you can minimize it.
+  - People outside your home can only join if your router lets them in. The game tries to open the door by itself
+    (UPnP, UDP port 27050; HOW-TO-PLAY.txt says what to do if the router blocks it).
+    Think before you open your home PC to strangers; that is your decision, not the game's.
+
+SET IT UP (5 minutes)
+  1. Make a COPY of your whole game folder, for example "RDR-Server". Your own game stays as it is.
+  2. Copy BOTH files from the copy's "RDR Online\Server" folder ("Start Server.bat" and server_hooks.toml) up into the copy itself, next to RDR.exe.
+     The first start adds the hooks to the copy's compiler config and compiles the game code once (a few minutes).
+     It also makes an empty file autostart.txt in the copy, so the game goes on by itself after that compile
+     (without it the game waits on its "The game is ready" box for somebody to press a key).
+  3. Open rdr-online.ini in the copy with Notepad and add these lines at the end:
+
+       dedicated=1
+       name=My Server
+       rotation=11,3,5,7
+       server_modes=Team Deathmatch,Deathmatch
+
+  4. Double-click "Start Server.bat" in the copy. The game starts, opens the room and begins the first match.
+     If the game ever stops, the window starts it again after 5 seconds. Close the black window to stop the server.
+
+WHAT THE LINES MEAN
+  dedicated=1      this copy is a server. Remove the line and it is a normal game again.
+  name=            the server's name in the browser and in chat.
+  rotation=        the maps, played in this order, as numbers:
+                   0 Twin Rocks, 1 Desert Fortress, 2 Widows Patch, 3 The Bridge, 4 Fairground, 5 Sunset Canyon,
+                   6 Broken Creek, 7 The Ranch, 8 The Mine, 9 Ghost Town, 10 Fallen Creek, 11 Mansion Grounds,
+                   12 The Mansion, 13 The Coliseum.   11,3,5,7 are the four maps the test rig plays most.
+  server_modes=    the game modes, one per match, in this order, then again from the start. Any mode of the HOST GAME
+                   page works by its name, and so do your own modes from the modes folder.
+                   (Not Duel: not tested on a server.)
+                   With nobody in the room, a match with no kill for 5 minutes is ended by the server itself
+                   (next map). For matches of a fixed length, make your own mode: copy modes\Quick Draw.ini to a new
+                   file in the modes folder, give it your own name= and a line  time=10  (minutes; leave the bots=
+                   and maxp= lines out), and put that name here.
+  password=        a password for the room (leave out for none).
+  vote_cooldown=   seconds between two player votes (120 if you leave it out).
+
+HOW IT PLAYS
+  - 8 seats, all fighters: the server is not a player. It has no seat, no cowboy and no line on the scoreboard.
+    Bots take every seat no player is in, so team modes are 4 against 4. (Without server_hooks.toml: 7 seats.)
+  - Players find it on the JOIN GAME page (LAN tab at home) or with the join code in the server's window.
+    The join code stays the same while the PC's home (internet) address, its address in the house and the port stay the same.
+    Ask your router to always give the server PC the same address in the house, and post the code once.
+  - Players can vote. In chat (T): "!vote nextmap", "!vote nobots", "!vote bots", then everybody "!yes" or "!no".
+    With a gamepad: the pause menu has the same votes as rows. More than half of the players must say yes within
+    30 seconds. When the last player leaves, the bots come back by themselves.
+
+A SECOND SERVER ON THE SAME PC
+  Make another copy of the folder, give it another name= and start its own Start Server.bat. Each copy is one server.
+  Every copy is a full running game, so count on the memory and graphics load of one game per server.

@@ -31,7 +31,7 @@ The relay stores the rules object as it is (max 400 bytes), so no server change 
 A mode is a preset of rules. For a file based one, drop `modes\My Mode.ini` (keys: `name description kills time teams lives ff hp dmg bots maxp`).
 For a built-in one add a line in `LoadModes()` (`add("Name", "description", kills, time, teams, lives, ff, maxp, bots)`).
 If the mode needs a new win condition, extend `OnKill()` (it runs on every peer from the same replicated kill events, so all peers
-reach the same winner) and set `g_winner` (slot 0..3, or -2 for a draw).
+reach the same winner) and set `g_winner` (slot 0..7, or -2 for a draw).
 
 ## Add a synced event
 

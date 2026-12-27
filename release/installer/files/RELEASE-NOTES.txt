@@ -1,0 +1,155 @@
+RDR ONLINE - RELEASE NOTES
+==========================
+WHAT IT IS
+  Online Showdown for the Red Dead Revolver PC recomp: 2-8 players, humans and bots in any mix, hosted on one player's own PC with a join code.
+  No account needed. You need your own working recomp install; the installer holds no game data.
+
+IN THIS VERSION
+  - Everybody in a room needs this same build. An older build is refused at the join (the way bots are sent changed).
+  - Rooms of up to 8: "Fill empty seats with bots" fills whatever your friends do not.
+  - Host on your own PC: OPEN ROOM gives a join code, friends type or paste it under JOIN GAME > ENTER ROOM CODE.
+  - Game modes: Deathmatch, Team Deathmatch, Last Man Standing, Duel, Bounty Hunter, Sundown, Poker Showdown, and your own (modes folder).
+  - The host's rules apply to everybody: kills to win, time limit, lives, health, damage, teams, friendly fire, power ups, map rotation.
+  - 47 characters, each with its own Dead Eye move. Name tags, kill feed, scoreboard, chat.
+  - Next map / new match from the pause menu, rejoin after a drop, host admin powers.
+  - QUIT GAME on the ONLINE menu and in the pause menu (press twice): the whole thing works with a gamepad only.
+
+NEW IN THIS BUILD
+  - v61: CHANGE CHARACTER is in the pause menu for everybody (left / right). You play the new one from the next match.
+  - v60: other players and bots face the way they really face. Before, on a 24/7 server (such as the Saloon) the other
+    people's copies often faced somewhere else, even backwards, and bots twitched round.
+  - v60: on a 24/7 server, a player who did not pick a character now looks the same on everybody's screen (before, each
+    PC could build that player as a different character). Players on older versions may still see the old mix-up.
+  - v59: the mouse (and gyro aiming) now turns your view online exactly as it does in single player. Before, online it was treated as a controller stick.
+  - v58: JOIN GAME > Internet tab lists our own room, the Saloon, with no code (when it is open). It shows the server's address, never a player's.
+  - v58: hosting on your own PC: the lobby now says plainly that the join code lets the people you give it to find your internet address.
+  - 24/7 server mode: a copy of the game that hosts by itself, fills the seats with bots, plays match after match and takes turns
+    between game modes (Team Deathmatch and Deathmatch unless you say otherwise). HOW-TO-RUN-A-SERVER.txt has the 5-minute setup.
+  - Votes on such a server: next map, bots off, bots on. Typed in chat or picked in the pause menu.
+  - The ONLINE menu can tell you when a newer release is out (switched on once the project has a web address; it never downloads
+    anything and sends nothing about you). update_check=0 in rdr-online.ini turns it off.
+
+FIXED SINCE THE LAST TEST BUILD
+  - v56: joining. A room with a password can be joined by code: the game asks for the word, and asks again if it was wrong. Joining a
+    room no longer erases the password you saved for your own room. If the room does not answer at once, the join keeps trying.
+  - v56: matches. A player waiting in the lobby is no longer pulled into the running match when somebody else comes back. A timed
+    team match is won by the team with more kills (a player of the losing team could be named before). Last Man Standing ends when
+    the last opponent leaves, and people waiting in the lobby no longer count.
+  - v56: while the host loads a map you see "The host is loading the map..." and not "HOST LEFT". After a relay restart in a match
+    you get your own seat back. Leaving a room between two matches no longer crashes the game, for you or for anybody in it.
+  - v56: hosting on your own PC. The lobby says when your join code works on your home network only, and SETTINGS > Public address is
+    there for a router whose port you opened by hand. A port the router lends for two hours is renewed while the room is open.
+  - v56: safety. Only the host of a room can start or close it or change its scores. The secret key file of the old character system
+    is no longer sent to anybody. Uninstalling keeps the backup of your original files if one of them could not be put back.
+    v56 plays with v49 to v55. Both sides need v56 for all of the above.
+  - v55: a slow PC is no longer called gone while it loads a map. Before, a host that took over 20 seconds to load showed
+    everybody "HOST LEFT", and the game could close itself in a long load. Now a PC that is busy loading says so once a second
+    and the others wait for it; a PC that really is gone is still noticed within about 20 seconds. Both sides need v55 for this.
+  - v55: hosting on your own PC: if you closed a room in the first seconds, the port could stay open on your router. It is
+    closed again now.
+    v55 plays with v49 to v54.
+  - v54: the kill feed has moved. It was at the top of the screen, where it could cover the timer and the team score; now kill
+    lines show bottom left with the chat, just above the ammo counter, in the order things happened, newest at the bottom.
+    v54 plays with v49 to v53.
+  - v53: bots no longer walk or run on the spot on a joined player's screen. Before, a bot that stood still on the host could be
+    shown with its legs going (its copy on your PC decided by itself whether to walk); now its legs do what the host's bot does.
+    You get this by updating your own game; it works on a v52 host or server too. v53 plays with v49 to v52.
+  - v53: on a 24/7 server the bots could stop fighting for a whole match after somebody joined or left in the middle of it
+    (they stood around and never fired). Fixed in the server; the server needs v53 for this.
+  - v52: a 24/7 server looks after itself. With nobody in the room, a match in which no kill was made for 5 minutes is ended
+    by the server (MATCH OVER, then the next map). Before, the bots could stop fighting and that match never ended.
+    Never while a player is in the room. v52 plays with v49, v50 and v51; only the server needs v52 for this.
+  - v52: in a room of 5 or more people, the cowboy of a player who left (seats 5 to 8) now stays down until the next map.
+    Before, the game kept bringing it back at spawn points and it was put down again, over and over.
+  - v51: a player could be left behind on the MATCH OVER screen while everybody else played the next match. It happened when the
+    next match started while somebody was waiting in the room's lobby (the word that brings the waiting player in could wipe out
+    the "new match" word on another player's PC). Fixed, and the host now repeats the "new match" word for a few seconds.
+    v51 plays with v49 and v50; the fix needs the host (or the 24/7 server) and you on v51.
+  - v50: bots and far players no longer twitch on a PC that stutters. Before, each of them took a step of its own every frame and
+    was pulled back after the picture was drawn; with uneven frames that showed. Now they are put in place before the picture.
+    v50 plays with v49.
+  - Everybody in a room needs this build again (v49): what a player's PC sends about its own movement changed.
+  - Other players in a room a friend hosts no longer move in small steps. Before, your PC put each of them back on their real
+    place up to 16 times a second, which showed as a stutter. Now their own stick input moves them and only small, soft
+    corrections are added. (On a 24/7 server other players were already shown the smooth way bots are.)
+  - A 24/7 server now talks as "the house", not as the player in seat 1 (since v48).
+  - A 24/7 server is no longer a player. Before, it held seat 1: an empty row "server" on the scoreboard, and on some screens a
+    cowboy standing at its spawn point. Now it has no seat, no cowboy and no row, and all 8 seats are fighters (4 against 4).
+    Whoever runs a server: copy BOTH files from the Server folder (HOW-TO-RUN-A-SERVER.txt); the first start compiles once more.
+  - The "match over" word from the host reached joined players up to a second late about half the time. It is instant again.
+  - Who decides a hit between two people changed in v47 (kept):
+  - Two people fighting each other: the player who is hit now decides it once, on their own PC, from the hit the shooter's PC
+    sends. Before, each PC judged the fight from its own picture, so a player could fall on one screen and stand on another, or
+    lie on your screen while alive and shooting. A fallen player gets up on your screen within about a second of their respawn.
+  - The host alone decides when a match ends and who won, and everybody's match clock is the host's. Before, each PC kept its own
+    tally and clock (someone who joined late had a full clock) and could end the match at a different moment.
+  - Other players on your screen carry the guns their owner really has (a picked-up or given weapon shows up on the copy).
+  - A player in seats 5-8 fires on your screen when they really fire, not when your PC's stand-in feels like it.
+  - The host's One-hit kills power now works against people too (it was ignored for seats 5-8).
+  - Bots on a joined player's screen now shoot when the host's bots shoot, at the same target. Before, each PC let its own copy of
+    a bot pick a target and fire for show, so you saw shots that did nothing and were hit by shots you never saw. The host now
+    sends every shot and each bot's target with its position; your PC fires the copy's gun for exactly those shots. (Where a
+    single bullet lands can still differ a little between two screens; the damage is always the host's.)
+  - A bot killed by a joined player drops a power-up like any other kill (it dropped nothing since v35; on a 24/7 server that was
+    every kill made by a person).
+  - A bot takes the seat of a player who leaves in the middle of a match (after about 20 seconds; the map restarts once for the
+    players who stay, scores kept). Before, the seat stayed empty until the next map.
+  - A bot sitting in the seat of a player who had left was never scored (no kill feed line, no deaths counted). Fixed.
+  - Checked in a game: a joined player's dynamite hurts and kills bots, and the kill is credited to the thrower.
+  - Dead Eye fills from your kills again when you are not the host. A kill gives 0.4 of a tank (more for a quick or unseen kill), the
+    way the game always did it; since v35 a joined player only ever had the one tank of each new life, and on a 24/7 server so did
+    everybody.
+  - A computer player you see on your screen now comes back to life at the same moment and in the same place as on the host's PC.
+    Before, your PC brought it back by its own clock at its own spawn point and moved it over afterwards.
+  - Bots on a joined player's screen run and walk with their legs again. Since v35 they were moved without the game knowing their
+    speed, so they stood in the idle pose and slid ("on skates"). They are still exactly where the host has them.
+  - A bot that had just respawned could stand in the wrong place on a joined player's screen for a few seconds (and flicker to the
+    right place and back) while the host's bot stood still, then jump. A bot is now moved the game's own way, with every part of
+    the character, and stays where the host has it, standing or running.
+  - The menu's own on-screen keyboard is gone. Text (name, room code, chat) is typed on a real keyboard, on the Steam handheld with
+    STEAM + X. Enter or gamepad A = done, Esc or gamepad B = cancel.
+  - Poker pot: a completed hand still shows the hand name in the feed and still gives the power-up; the extra "<name> has won" line is gone.
+  - Bots on a joined player's screen: dead bots slid and flew around and got up again
+    to shoot, and living ones moved in jumps. A bot now dies on your screen exactly when it dies on the host and stays down until it
+    respawns. Bots and players in seats 5-8 are now drawn smoothly from the host's updates (about 0.1 s behind the
+    host) instead of walking by themselves and being pulled back in jumps. Your own character still moves instantly.
+    The host's bots now decide who they hit (the bots on your own screen no longer hurt you by themselves), and a hit
+    you land on a bot on your screen is counted by the host. Everybody in a room needs this build (it does not play with v34).
+  - A player in seats 5 to 8 who was killed again right after respawning could go unscored. Fixed.
+  - With friendly fire off, a joined player could still hurt a bot on their own team. Fixed: the host refuses such hits.
+  - On a bad connection a line of the kill feed could go missing when two players died close together. Much rarer now.
+  - Mr. Black is out of this release: his Coffin Gun Dead Eye crashed the game. He is no longer in the
+    character list; a saved character=blk in rdr-online.ini now plays the default character instead.
+  - A player waiting in a room's lobby while a match was running could be thrown into the single-player story: the buttons the
+    host pressed reached the waiting player's own game underneath the lobby. Other players' buttons now do nothing to your game
+    while you wait in a lobby.
+  - Crash: a host who left a match with the No clip or Freeze admin power still on, then hosted again, crashed the moment the next
+    match started. Powers are now switched off when a room is left, and no power moves a cowboy in the first 1.5 seconds of a match.
+  - A very short tap on a menu row could go unnoticed when the game stuttered at that moment (the menu looked at the pad once per
+    picture). The menu now takes every button press as it happens, on the pad and on the keyboard, however short the tap is.
+  - A rare crash of the host a few seconds after a player in seats 5 to 8 dropped out of a running match (seen once on the test rig,
+    same family as the stand-in crash below). Guarded.
+  - A rare crash right after a player was hit by one of the stand-in cowboys (seen once on the test rig). Guarded.
+  - A player who ends up outside the map (for example by switching the host's No clip off out there) fell for good; with God mode on
+    they never came back. Now anybody who drops 80 m under the last ground they stood on is put back on that ground.
+  - God mode now also protects the picture of a player on everybody else's screen (a big hit could knock them down there while
+    they were fine on their own).
+  - The game could freeze for good on the reload between two matches (seen after a Straight flush: its fire sound never ended and the
+    game waited for it). Fixed: sounds are stopped before the arena closes.
+  - If a player quit the game during the "Next match in N s" countdown, the host's next match stuck on the loading screen. Fixed: the
+    host no longer waits for a player who is gone.
+  - A player could be shown as "left the match" for a split second and lose their cowboy although nothing was wrong (a timing slip in the
+    "has this player gone quiet" check). Fixed.
+  - A crash on a bad connection after a player's game was restarted and rejoined (it hit everybody in the room at once). Fixed.
+  - QUICK JOIN is gone from the menu: it needs an internet room list, and rooms live on the host's PC. Use the join code or the LAN tab.
+  - If the game ever does stop running in a room or a match, it now closes itself after 45 seconds instead of sitting on a frozen picture.
+  - A leave that was held up for a while (for example pressed during the MATCH OVER countdown) could crash the game on the way back to the menu. Fixed.
+  - LEAVE MATCH could freeze the game for good when you hosted alone with bots. Fixed, and a leave can no longer hang: it finishes or the game closes itself.
+  - A thrown dynamite could crash the game when Power ups were off. Fixed.
+  - Pause > SETTINGS > edit your name > BACK dropped you on the main menu in the middle of a match. Fixed.
+  - Leaving while the map was still loading left you in an empty arena. Fixed.
+  - "Bot difficulty" now says what it does: Easy = bots have half health.
+  - A text field can be cancelled with a gamepad: B or Back / Select leaves the text as it was.
+  - The "never freezes on a leave" safety net now also works when the picture itself is frozen (it runs beside the game, not inside it).
+
+See KNOWN-ISSUES.txt for what is not done or not tested.

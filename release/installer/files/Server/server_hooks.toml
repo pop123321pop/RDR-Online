@@ -1,0 +1,28 @@
+
+# RDR Online server (added by Start Server.bat): the game's actor table holds 8 cowboys; a 24/7 server needs 9 (its own parked
+# body + 8 fighters). These five hooks move the "share health" byte that sits right after the table, so the table can hold 9.
+# Only a SERVER copy of the game needs them. A player's game never holds more than 8 and keeps its config as it is.
+[[hook]]
+at = 0x62BA9
+call = "ShareHealthStore"
+on_true = 0x62BAE
+
+[[hook]]
+at = 0x136A22
+call = "ShareHealthStore"
+on_true = 0x136A27
+
+[[hook]]
+at = 0x13951F
+call = "ShareHealthTest"
+on_true = 0x139525
+
+[[hook]]
+at = 0x1395BD
+call = "ShareHealthTest"
+on_true = 0x1395C3
+
+[[hook]]
+at = 0x13962D
+call = "ShareHealthTest"
+on_true = 0x139633

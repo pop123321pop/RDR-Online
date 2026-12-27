@@ -26,14 +26,16 @@ the player did not.
 | `src/` | the game: CMake project (`build.bat`, `CMakePresets.json`), code in `src/src`, unit tests in `src/tests` |
 | `src/src/net/` | the online layer: packets, rooms, bots, host-on-this-PC relay, online menu |
 | `data/` | drop-in display-name tables read at runtime (characters, maps, weapons) |
-| `docs/` | how to play, how to join, protocol, extending, content packs |
+| `docs/` | how to play, how to join, building, protocol, extending, content packs |
+| `release/installer/` | the installer: script, texts and `make_installer.bat` |
+| `src/sdk-rdr-online.patch` | the changes to TGP482's SDK this version needs |
 | `tools/relay/` | the small room relay (`room_relay.py`) and its tests (`test_room_relay.py`) |
 | `release/relaypkg/` | the full relay server (`relay.py`), its protocol, deploy notes and a systemd unit |
 | `tools/check_protocol_table.py` | checks `docs/PROTOCOL.md` against the packet structs in the code (needs g++) |
 
-## Build
-Windows: follow the build section of `src/README.md` (Visual Studio 2022 + Clang, then `src/build.bat`). The upstream `sdk`
-folder is not included here; take it from the upstream repository (it was pinned at commit 6309c2fb).
+## Build your own version and installer
+Step by step in **[docs/BUILDING.md](docs/BUILDING.md)**: get the SDK, build the game program, make your own installer with
+`release/installer/make_installer.bat`.
 
 ## Tests
 - `python3 tools/relay/test_room_relay.py` - room relay

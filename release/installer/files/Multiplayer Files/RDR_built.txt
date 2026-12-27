@@ -1,0 +1,1 @@
+rdr-online: this stamp never matches, so the game code is rebuilt once against compiler\RDR.lib

@@ -1,0 +1,152 @@
+diff --git a/cmake/XbeRecomp.cmake b/cmake/XbeRecomp.cmake
+index d498066..3767561 100644
+--- a/cmake/XbeRecomp.cmake
++++ b/cmake/XbeRecomp.cmake
+@@ -92,6 +92,10 @@ function(add_xbe_image target xbe config partitions game_dir)
+         list(APPEND GEN_SOURCES ${GEN}/x86_recomp.${i}.cpp)
+     endforeach()
+     file(GLOB configs CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/config/*.toml ${XBE_SDK_DIR}/xdk/*/*.toml)
++    # RDR-Online: reuse generated code copied from the install (no 30-90 min recompile)
++    if(EXISTS ${GEN}/codegen.stamp)
++        add_custom_target(recompile_${target})
++    else()
+     add_custom_command(
+         OUTPUT ${GEN}/codegen.stamp
+         BYPRODUCTS ${GEN_SOURCES} ${GEN}/x86_recomp_shared.h ${GEN}/image_symbols.h ${GEN}/hook_exports.h
+@@ -104,6 +108,7 @@ function(add_xbe_image target xbe config partitions game_dir)
+         COMMENT "Recompiling ${xbe}"
+         VERBATIM)
+     add_custom_target(recompile_${target} DEPENDS ${GEN}/codegen.stamp)
++    endif()
+     file(GLOB GAME_SOURCES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/${game_dir}/*.cpp)
+     # the xbe's SHA-1: the executable checks the game it finds is the release it was made from
+     set(xbe_file ${CMAKE_CURRENT_SOURCE_DIR}/assets/${xbe})
+@@ -118,10 +123,10 @@ function(add_xbe_image target xbe config partitions game_dir)
+     target_include_directories(${target} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src ${XBE_SDK_DIR}/runtime ${GEN})
+     target_include_directories(${target} SYSTEM PRIVATE ${imgui_SOURCE_DIR})
+     target_compile_options(${target} PRIVATE -fno-strict-aliasing)
+-    target_compile_definitions(${target} PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
++    target_compile_definitions(${target} PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS IMGUI_DISABLE_SSE)
+     target_link_libraries(${target} PRIVATE tomlplusplus::tomlplusplus $<LINK_ONLY:SDL3::SDL3-static> d3d12 dxgi dxguid d3dcompiler xaudio2 ole32 windowscodecs dbghelp winmm dwmapi ws2_32)
+     target_link_libraries(${target} PRIVATE ${GEN}/code.lib delayimp)
+-    target_link_options(${target} PRIVATE -fuse-ld=lld -g -Wl,/delayload:${target}.dll)
++    target_link_options(${target} PRIVATE -fuse-ld=lld -g -Wl,/delayload:${target}.dll -Wl,/map:${CMAKE_BINARY_DIR}/${target}.map)
+ 
+     # without a C runtime: the executable passes on what the code calls
+     add_library(${target}_code SHARED ${GEN_SOURCES})
+diff --git a/runtime/app/game_code.cpp b/runtime/app/game_code.cpp
+index f3f0bff..43c8558 100644
+--- a/runtime/app/game_code.cpp
++++ b/runtime/app/game_code.cpp
+@@ -664,7 +664,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+                 return 0;
+             }
+             g_compiler_bytes = CompilerBytes();
+-            FlashWindow(hwnd, TRUE);
++            CloseWindowWith(hwnd, true);  // RDR-Online: start at once after a relink
+             return 0;
+     }
+     return DefWindowProcW(hwnd, msg, wp, lp);
+diff --git a/runtime/app/game_files.cpp b/runtime/app/game_files.cpp
+index a7ddee4..9d237b5 100644
+--- a/runtime/app/game_files.cpp
++++ b/runtime/app/game_files.cpp
+@@ -89,6 +89,17 @@ bool FindGame(GameFiles& game) {
+     auto consider = [&](const fs::path& name, std::vector<uint8_t> xbe, std::unique_ptr<kernel::Disc> disc) {
+         std::string sha = Sha1(xbe);
+         bool match = Runs(sha);
++        if (!match) {   // RDR-Online: a stock xbe differs from the one this build was compiled from by the heap size alone (push 0x2E00000 -> 0x6000000 in the heap init at 0x1812C);
++                        // the compiled code already holds the big heap, so accept it silently: friends keep their own unpatched files
++            static const uint8_t kStock[6] = {0x68, 0x00, 0x00, 0xE0, 0x02, 0x51};
++            auto it = std::search(xbe.begin(), xbe.end(), std::begin(kStock), std::end(kStock));
++            if (it != xbe.end()) {
++                std::vector<uint8_t> t = xbe;
++                size_t o = size_t(it - xbe.begin());
++                t[o + 3] = 0x00; t[o + 4] = 0x06;   // 0x06000000
++                if (Runs(Sha1(t))) { match = true; LOGR("Game: stock %s accepted (it differs from the build's xbe by the heap size only; the build carries the 96 MB heap)", IMAGE_XBE); }
++            }
++        }
+         LOGR("Game: %s in %s, sha1 %s%s", IMAGE_XBE, name.string().c_str(), sha.c_str(), match ? "" : ", another release");
+         if (match) {
+             game = {assets, std::move(xbe)};
+diff --git a/runtime/app/main.cpp b/runtime/app/main.cpp
+index e36f7ac..098b4e0 100644
+--- a/runtime/app/main.cpp
++++ b/runtime/app/main.cpp
+@@ -27,6 +27,7 @@
+ 
+ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
+ 
++namespace net { bool Enabled(); }
+ namespace app {
+ 
+ namespace {
+@@ -224,6 +225,7 @@ void Pace() {
+     using clock = std::chrono::steady_clock;
+     static clock::time_point next = clock::now();
+     uint32_t cap = Get().fps_cap;
++    if (net::Enabled()) cap = 60;   // online: every peer steps at 60 so the pad samples stay 1:1
+     if (cap == kFpsCapRefresh) cap = RefreshRate();
+     auto now = clock::now();
+     if (!cap) {
+diff --git a/runtime/kernel/files.cpp b/runtime/kernel/files.cpp
+index cee63cb..c0b13b2 100644
+--- a/runtime/kernel/files.cpp
++++ b/runtime/kernel/files.cpp
+@@ -230,6 +230,19 @@ struct Target {
+     const Disc::Entry* entry = nullptr;  // there: the file or folder, null when missing
+ };
+ 
++// content packs (RDR Online): a pack folder holds the same relative paths as the game folder; a file found there replaces the game's file for reads
++std::mutex g_pack_lock;
++std::vector<fs::path> g_pack_roots;
++std::string PackFile(const std::vector<std::string>& parts) {
++    std::lock_guard<std::mutex> lk(g_pack_lock);
++    for (size_t i = g_pack_roots.size(); i-- > 0;) {
++        fs::path c = MatchCase(g_pack_roots[i], parts);
++        std::error_code ec;
++        if (fs::is_regular_file(c, ec)) return c.string();
++    }
++    return {};
++}
++
+ Target Resolve(const std::string& xbox_path, uint32_t root_handle) {
+     std::string p = Normalize(xbox_path);
+     if (root_handle) {
+@@ -269,6 +282,10 @@ Target Resolve(const std::string& xbox_path, uint32_t root_handle) {
+         if (part.find(':') != std::string::npos) return {};
+     if (best->first == kCdRom)
+         if (const Disc* disc = MountedDisc()) return {{}, true, disc->Find(parts)};
++    if (best->first == kCdRom) {
++        std::string pf = PackFile(parts);
++        if (!pf.empty()) { { static int n = 0; if (n++ < 20) LOGR("pack file served: %s", pf.c_str()); } return {pf}; }
++    }
+     return {MatchCase(best->second, parts).string()};
+ }
+ 
+@@ -305,6 +322,12 @@ uint32_t OpenOnDisc(const Disc::Entry* e, const std::string& name, uint32_t hand
+ 
+ }  // namespace
+ 
++void SetPackRoots(const std::vector<std::string>& roots) {
++    std::lock_guard<std::mutex> lk(g_pack_lock);
++    g_pack_roots.clear();
++    for (auto& r : roots) g_pack_roots.push_back(fs::path(r));
++}
++
+ std::string ResolvePath(const std::string& xbox_path, uint32_t root_handle) { return Resolve(xbox_path, root_handle).host; }
+ 
+ bool ReadGameFile(const std::string& xbox_path, std::vector<uint8_t>& out) {
+diff --git a/runtime/kernel/memory.h b/runtime/kernel/memory.h
+index 019aaff..4eee465 100644
+--- a/runtime/kernel/memory.h
++++ b/runtime/kernel/memory.h
+@@ -7,7 +7,7 @@ constexpr uint32_t kPage = 0x1000;
+ constexpr uint32_t kUserLow = 0x00010000;
+ constexpr uint32_t kUserHigh = 0x7FFE0000;
+ constexpr uint32_t kContiguousBase = 0x80000000;  // guest VA = kContiguousBase | physical
+-constexpr uint32_t kPhysicalSize = 64u << 20;
++constexpr uint32_t kPhysicalSize = 128u << 20;
+ constexpr uint32_t kWriteCombineBase = 0xF0000000;
+ constexpr uint32_t kKernelDataBase = 0x80000000;   // first physical megabyte holds kernel variables
+ constexpr uint32_t kKernelDataSize = 0x00100000;
